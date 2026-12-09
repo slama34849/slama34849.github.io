@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../assets/css/style.css?v=5">
+  <link rel="stylesheet" href="../assets/css/style.css?v=6">
   <script>
     // Apply saved theme before the page draws, to avoid a flash.
     try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
@@ -39,6 +39,25 @@
 
     <section>
       <div class="grid">
+        <!-- Featured project: a div (not a link) so it can hold two buttons. -->
+        <div class="card featured reveal">
+          <span class="icon">// ai · rag · featured</span>
+          <h3>IRS Tax RAG: ask federal tax questions, get cited answers</h3>
+          <p>
+            A retrieval-augmented generation (RAG) app that answers US federal tax questions using only official
+            irs.gov pages, and cites the exact IRS source for every answer. It rewrites the question with Claude Haiku,
+            runs hybrid search (Chroma vector search + BM25 keyword search, merged with Reciprocal Rank Fusion),
+            and has Claude Sonnet write the answer from the top 10 chunks.
+          </p>
+          <div class="tags">
+            <span class="tag">Python</span><span class="tag">LangChain</span><span class="tag">Chroma</span><span class="tag">BM25</span><span class="tag">Hugging Face embeddings</span><span class="tag">Claude</span><span class="tag">Streamlit</span>
+          </div>
+          <div class="btn-row">
+            <a class="btn primary" href="https://rag-irs.streamlit.app/" target="_blank" rel="noopener">Live demo ↗</a>
+            <a class="btn" href="https://github.com/slama34849/irs-tax-rag" target="_blank" rel="noopener">Code ↗</a>
+          </div>
+        </div>
+
         <!-- Copy a card block to add a new project. Point href at a repo or a page in this folder. -->
         <a class="card reveal" href="#">
           <span class="icon">// automation</span>
@@ -76,6 +95,6 @@
   </main>
 
   <footer>&copy; <span data-year>2026</span> Surya · <a href="../">back home</a></footer>
-  <script src="../assets/js/main.js?v=5"></script>
+  <script src="../assets/js/main.js?v=6"></script>
 </body>
 </html>

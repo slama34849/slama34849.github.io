@@ -549,3 +549,15 @@ footer {
 .theme-toggle:hover { border-color: var(--accent-2); transform: rotate(-12deg); }
 .nav-inner .right { display: flex; align-items: center; }
 .terminal { color: var(--text); }
+
+/* ---------- Featured project card ---------- */
+.card.featured {
+  grid-column: 1 / -1;
+  border-color: rgba(10, 143, 85, 0.35);
+  background:
+    radial-gradient(circle at 100% 0%, var(--glow-1), transparent 55%),
+    var(--card);
+}
+.card.featured h3 { font-size: 1.45rem; }
+.card.featured p { max-width: 760px; }
+.card.featured .btn-row { margin-top: 20px; }

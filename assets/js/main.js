@@ -46,13 +46,13 @@ document.querySelectorAll(".card").forEach((card) => {
   // Each line: [cssClass, text]. "p" = prompt + command, others are output.
   const lines = [
     ["cmd", "whoami"],
-    ["o", "surya — software engineer · SRE · cloud"],
+    ["o", "surya raj lama — cloud · devops · sre"],
     ["cmd", "kubectl get skills -n surya"],
     ["o", "NAME          STATUS    AGE"],
-    ["ok", "kubernetes    Running   learning-daily"],
-    ["ok", "aws-eks       Running   hands-on"],
-    ["ok", "linux         Running   always"],
-    ["ok", "ci-cd         Running   automated"],
+    ["ok", "aws           Running   9y"],
+    ["ok", "kubernetes    Running   cka"],
+    ["ok", "terraform     Running   iac-sme"],
+    ["ok", "argo-cd       Running   gitops"],
     ["w",  "new-projects  Pending   coming-soon"],
     ["cmd", "echo $STATUS"],
     ["c", "open to opportunities ✨"],

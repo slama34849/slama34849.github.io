@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Resume | Surya</title>
-  <meta name="description" content="Resume of Surya, software engineer focused on SRE and cloud.">
+  <title>Resume | Surya Raj Lama</title>
+  <meta name="description" content="Resume of Surya Raj Lama: cloud, DevOps, and SRE engineer with 9+ years of experience on AWS and Kubernetes.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -26,70 +26,259 @@
   <main>
     <header class="page-head reveal">
       <div class="breadcrumb"><a href="../">~</a> / resume</div>
-      <h1>Resume</h1>
-      <p>Software engineer focused on site reliability, cloud operations, and Kubernetes.</p>
-      <!-- TODO: drop a PDF at resume/surya-resume.pdf and this button will work -->
+      <h1>Surya Raj Lama</h1>
+      <p>
+        Cloud and DevOps engineer with 9+ years in IT. I design secure, highly available systems on AWS,
+        run Kubernetes in production, and automate everything with infrastructure as code.
+      </p>
       <div class="btn-row" style="margin-top:22px">
-        <a class="btn primary" href="surya-resume.pdf">Download PDF ↓</a>
+        <a class="btn primary" href="surya-resume.pdf" download="Surya-Raj-Lama-Resume.pdf">Download PDF ↓</a>
+        <a class="btn" href="surya-resume.pdf" target="_blank" rel="noopener">View PDF ↗</a>
       </div>
     </header>
 
+    <div class="stats reveal">
+      <div class="stat"><b>9+</b><span>years in IT</span></div>
+      <div class="stat"><b>5</b><span>certifications</span></div>
+      <div class="stat"><b>AWS</b><span>Solutions Architect Pro</span></div>
+      <div class="stat"><b>CKA</b><span>Kubernetes Admin</span></div>
+    </div>
+
+    <!-- ============ Experience ============ -->
     <section>
       <p class="eyebrow">// experience</p>
       <h2 class="section-title reveal">Experience</h2>
       <div class="timeline">
-        <!-- TODO: replace with your real roles -->
+
         <div class="timeline-item reveal">
-          <span class="when">20XX — present</span>
-          <h3>Role title · Company</h3>
+          <span class="when">Aug 2023 — present</span>
+          <h3>Software Engineering Advisor · The Cigna Group</h3>
+          <p class="where">Austin, TX</p>
           <ul>
-            <li>What you owned and the impact it had.</li>
-            <li>A system you built or improved, with a number if you have one.</li>
+            <li>Designed and built a secure file-upload solution for the BEF team's Intent API: encrypted S3, presigned URLs, and multipart uploads, with an event-driven flow (S3, EventBridge, SQS with a dead-letter queue, Lambda) handing off to benefit workflows through Kafka.</li>
+            <li>Built and maintained AWS infrastructure as code with Terraform, including the full BEF storage stack (KMS, Secrets Manager, private-VPC Lambdas, DynamoDB upload tracking) and the Budget Dashboard environments.</li>
+            <li>Built an internal staffing and budget analytics dashboard (headcount, budget vs. spend, driver-based forecasting) with React and FastAPI, deployed on ECS Fargate, ECR, internal ALB, RDS PostgreSQL, S3, CloudFront, and GitHub Actions.</li>
+            <li>Added an AI usage metrics module (Cursor, Claude, Copilot, Kiro) with trend views, Excel export, and LLM-powered natural-language search.</li>
+            <li>Migrated a production Spring Boot application from Red Hat OpenShift to Amazon EKS using Helm, Argo CD, and GitHub Actions.</li>
+          </ul>
+          <details>
+            <summary>Show all</summary>
+            <ul>
+              <li>Designed and implemented solutions for mainframe modernization and software engineering transformation using AWS Mainframe Modernization.</li>
+              <li>Delivered the dashboard with AI-assisted spec-driven development and a research-plan-implement workflow: about 20 research documents, 20 features, and 13 architecture decision records.</li>
+              <li>Created and delivered internal presentations and training sessions on AWS cloud best practices.</li>
+              <li>Developed and supported AWS deployment pipelines with AWS CodePipeline.</li>
+              <li>Executed data migrations to AWS with minimal disruption to operations.</li>
+              <li>Monitored and supported AWS environments running Java applications, Micro Focus, and Db2 LUW.</li>
+              <li>Executed patching and vulnerability mitigation in AWS for security and compliance.</li>
+              <li>Performed AWS platform disaster recovery processes.</li>
+              <li>Managed changes in AWS environments and in the CMDB.</li>
+              <li>Executed identity and access management changes in AWS accounts using IAM.</li>
+              <li>Supported application teams migrating to AWS with technical guidance and best practices.</li>
+            </ul>
+          </details>
+          <div class="tags">
+            <span class="tag">AWS</span><span class="tag">Terraform</span><span class="tag">EKS</span><span class="tag">Argo CD</span><span class="tag">ECS Fargate</span><span class="tag">Lambda</span><span class="tag">React</span><span class="tag">FastAPI</span>
+          </div>
+        </div>
+
+        <div class="timeline-item reveal">
+          <span class="when">Jun 2022 — Jun 2023</span>
+          <h3>Cloud Infrastructure Architect · AWS</h3>
+          <p class="where">Austin, TX</p>
+          <ul>
+            <li>Built multi-account CI/CD pipelines that streamlined deployments across AWS infrastructure.</li>
+            <li>Designed a solution for customers to monitor GuardDuty across many AWS accounts from a single account, cutting complexity and cost.</li>
+            <li>Automated sharing and creation of AWS Service Catalog products and portfolios across regions, accounts, and Organization Units.</li>
+            <li>Graduated from the Infrastructure as Code SME program and led a cohort as an IaC SME, mentoring engineers on automation and best practices.</li>
+          </ul>
+          <details>
+            <summary>Show all</summary>
+            <ul>
+              <li>Integrated ITSM tools such as ServiceNow and Jira with AWS for automated product provisioning.</li>
+              <li>Designed an architecture for running remote Docker containers from local Windows hosts following AWS security best practices.</li>
+              <li>Developed and tested AWS Config integrations so customer infrastructure met best practices and regulatory requirements.</li>
+              <li>Created documentation, diagrams, and runbooks to standardize solutions across the team.</li>
+            </ul>
+          </details>
+          <div class="tags">
+            <span class="tag">AWS Organizations</span><span class="tag">GuardDuty</span><span class="tag">Service Catalog</span><span class="tag">AWS Config</span><span class="tag">IaC</span>
+          </div>
+        </div>
+
+        <div class="timeline-item reveal">
+          <span class="when">Jun 2021 — Jun 2022</span>
+          <h3>Site Reliability &amp; Automation Engineer · IBM</h3>
+          <p class="where">Austin, TX</p>
+          <ul>
+            <li>Monitored and diagnosed production and staging issues to keep cloud services healthy, and managed incidents in both environments.</li>
+            <li>Deployed cloud services across multiple data centers and automated resource builds in every availability zone and region for provisioning tests.</li>
+            <li>Automated resource deletion for fraudulent accounts, significantly reducing deletion time.</li>
+            <li>Hardened servers with the security team and wrote runbooks as SME for components owned by the development team.</li>
+          </ul>
+          <details>
+            <summary>Show all</summary>
+            <ul>
+              <li>Resolved problems across cloud microservices, operating systems, networks, and hardware by analyzing logs, patching, and fixing configuration.</li>
+              <li>Provided remote support and troubleshooting to internal and external customers.</li>
+              <li>Reproduced customer issues in test systems and filed bugs with the development team.</li>
+              <li>Automated repetitive tasks with scripts and REST API tools.</li>
+              <li>Kept technical solutions, deployment guides, and SRE procedures current in Confluence.</li>
+              <li>Worked with management and engineering to refine processes and improve customer satisfaction.</li>
+            </ul>
+          </details>
+          <div class="tags">
+            <span class="tag">SRE</span><span class="tag">Incident response</span><span class="tag">Automation</span><span class="tag">Linux</span>
+          </div>
+        </div>
+
+        <div class="timeline-item reveal">
+          <span class="when">Aug 2018 — Jun 2021</span>
+          <h3>Design Engineer III · ADP Technology Services</h3>
+          <p class="where">Alpharetta, GA</p>
+          <ul>
+            <li>Deployed Kubernetes clusters from scratch, including etcd, Flannel and Calico networking, and CSI storage.</li>
+            <li>Built a private cloud for DEV and TEST on Kubernetes, with multiple namespaces and versions across clusters.</li>
+            <li>Automated infrastructure, app server setup, and monitoring with Ansible and Ansible Tower, and built AWS staging and production environments with Terraform.</li>
+            <li>Migrated monolithic applications to microservices.</li>
+          </ul>
+          <details>
+            <summary>Show all</summary>
+            <ul>
+              <li>Installed and configured Introscope / Wily monitoring agents for Java, Python, Node.js, and .NET apps, and automated .NET agent installs with Ansible and PowerShell.</li>
+              <li>Automated BIRT iHub installation on AWS with Terraform, and thread and heap dump generation with Ansible.</li>
+              <li>Wrote Ansible playbooks for WebSphere Liberty Profile installs and extended Jenkins with plugins.</li>
+              <li>Supported WebSphere Application Server, WebSphere Liberty Profile, and Tomcat.</li>
+              <li>Configured EC2, VPC, IAM, S3, and Route 53 on AWS.</li>
+              <li>Automated middleware packaging and configuration with Ansible, Jenkins, and BladeLogic.</li>
+              <li>Migrated Coherence from SUSE Linux Enterprise Server to Red Hat Enterprise Linux.</li>
+              <li>Implemented release change orders in production and provided rotational on-call support.</li>
+            </ul>
+          </details>
+          <div class="tags">
+            <span class="tag">Kubernetes</span><span class="tag">Docker</span><span class="tag">Ansible</span><span class="tag">Terraform</span><span class="tag">Jenkins</span>
+          </div>
+        </div>
+
+        <div class="timeline-item reveal">
+          <span class="when">Jun 2017 — Aug 2018</span>
+          <h3>Information Technology Specialist · Johns Hopkins University</h3>
+          <p class="where">Baltimore, MD</p>
+          <ul>
+            <li>Fixed database issues in SQL Server 2012 and wrote SQL queries for academic department reports.</li>
+            <li>Reduced dropped connections by tuning TCP parameters at the OS level.</li>
+            <li>Set up and maintained WebLogic, Apache Tomcat, and Nginx servers, and automated tasks with shell scripts.</li>
+            <li>Installed and configured WordPress for a website redesign project.</li>
+          </ul>
+          <div class="tags">
+            <span class="tag">SQL Server</span><span class="tag">WebLogic</span><span class="tag">Nginx</span><span class="tag">Shell</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============ Skills ============ -->
+    <section>
+      <p class="eyebrow">// skills</p>
+      <h2 class="section-title reveal">Skills</h2>
+      <div class="grid skill-groups">
+        <div class="card reveal">
+          <span class="icon">// cloud</span>
+          <h3>AWS</h3>
+          <ul class="skills">
+            <li>EC2</li><li>S3</li><li>VPC</li><li>IAM</li><li>Lambda</li><li>EKS</li><li>ECS Fargate</li><li>RDS / Aurora</li><li>DynamoDB</li><li>SQS</li><li>EventBridge</li><li>CloudFront</li><li>ALB</li><li>Route 53</li><li>KMS</li><li>Organizations</li>
           </ul>
         </div>
-        <div class="timeline-item reveal">
-          <span class="when">20XX — 20XX</span>
-          <h3>Role title · Company</h3>
-          <ul>
-            <li>Key responsibility or achievement.</li>
+        <div class="card reveal">
+          <span class="icon">// containers &amp; gitops</span>
+          <h3>Kubernetes</h3>
+          <ul class="skills">
+            <li>Kubernetes</li><li>Amazon EKS</li><li>Docker</li><li>Helm</li><li>Argo CD</li><li>OpenShift</li>
           </ul>
+        </div>
+        <div class="card reveal">
+          <span class="icon">// iac &amp; ci/cd</span>
+          <h3>Automation</h3>
+          <ul class="skills">
+            <li>Terraform</li><li>CloudFormation</li><li>Ansible</li><li>GitHub Actions</li><li>Jenkins</li><li>CodePipeline</li>
+          </ul>
+        </div>
+        <div class="card reveal">
+          <span class="icon">// security &amp; ops</span>
+          <h3>Security &amp; observability</h3>
+          <ul class="skills">
+            <li>GuardDuty</li><li>AWS Config</li><li>Secrets Manager</li><li>CloudWatch</li><li>CloudTrail</li><li>Disaster recovery</li><li>Incident response</li>
+          </ul>
+        </div>
+        <div class="card reveal">
+          <span class="icon">// code</span>
+          <h3>Development</h3>
+          <ul class="skills">
+            <li>Python</li><li>FastAPI</li><li>React</li><li>Bash</li><li>SQL</li><li>Kafka</li><li>Linux</li>
+          </ul>
+        </div>
+        <div class="card reveal">
+          <span class="icon">// ai-assisted</span>
+          <h3>AI-assisted development</h3>
+          <p>Shipping production apps with AI coding agents using spec-driven development and research-plan-implement workflows, backed by research docs, ADRs, and PRDs.</p>
         </div>
       </div>
     </section>
 
+    <!-- ============ Certifications ============ -->
     <section>
-      <p class="eyebrow">// skills</p>
-      <h2 class="section-title reveal">Skills</h2>
-      <ul class="skills reveal">
-        <li>Kubernetes</li>
-        <li>AWS / EKS</li>
-        <li>Linux</li>
-        <li>CI/CD</li>
-        <li>Monitoring &amp; observability</li>
-        <li>Python &amp; Bash</li>
-        <li>Incident response</li>
-      </ul>
+      <p class="eyebrow">// certifications</p>
+      <h2 class="section-title reveal">Certifications</h2>
+      <div class="grid">
+        <div class="card cert reveal">
+          <span class="icon">// aws · jan 2024</span>
+          <h3>AWS Certified Security – Specialty</h3>
+          <p>Amazon Web Services</p>
+        </div>
+        <div class="card cert reveal">
+          <span class="icon">// aws · aug 2022</span>
+          <h3>AWS Certified Solutions Architect – Professional</h3>
+          <p>Amazon Web Services</p>
+        </div>
+        <div class="card cert reveal">
+          <span class="icon">// aws · feb 2021</span>
+          <h3>AWS Certified Solutions Architect – Associate</h3>
+          <p>Amazon Web Services</p>
+        </div>
+        <div class="card cert reveal">
+          <span class="icon">// cncf · apr 2021</span>
+          <h3>CKA: Certified Kubernetes Administrator</h3>
+          <p>The Linux Foundation / CNCF</p>
+        </div>
+        <div class="card cert reveal">
+          <span class="icon">// hashicorp · mar 2021</span>
+          <h3>Terraform Associate (002)</h3>
+          <p>HashiCorp</p>
+        </div>
+      </div>
     </section>
 
+    <!-- ============ Education ============ -->
     <section>
-      <p class="eyebrow">// education &amp; certs</p>
-      <h2 class="section-title reveal">Education &amp; certifications</h2>
+      <p class="eyebrow">// education</p>
+      <h2 class="section-title reveal">Education</h2>
       <div class="grid">
         <div class="card reveal">
-          <span class="icon">// education</span>
-          <h3>Degree · School</h3>
-          <p>Year</p>
+          <span class="icon">// aug 2017</span>
+          <h3>B.S. in Computer and Network Security</h3>
+          <p>Wilmington University · New Castle, DE</p>
         </div>
         <div class="card reveal">
-          <span class="icon">// certification</span>
-          <h3>Certification name</h3>
-          <p>Issuer · Year</p>
+          <span class="icon">// may 2015</span>
+          <h3>A.A.S. in Computer Information Systems</h3>
+          <p>Baltimore City Community College · Baltimore, MD</p>
         </div>
       </div>
     </section>
   </main>
 
-  <footer>&copy; <span data-year>2026</span> Surya · <a href="../">back home</a></footer>
+  <footer>&copy; <span data-year>2026</span> Surya Raj Lama · <a href="../">back home</a></footer>
   <script src="../assets/js/main.js"></script>
 </body>
 </html>

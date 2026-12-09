@@ -447,3 +447,52 @@ footer {
   .nav-links a { padding: 6px 8px; font-size: 0.78rem; }
   .logo { font-size: 0.9rem; }
 }
+
+/* ---------- Resume extras ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin-top: 40px;
+}
+.stat {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.stat b {
+  display: block;
+  font-size: 1.8rem;
+  line-height: 1.1;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.stat span { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+
+.timeline-item .where { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.timeline-item details { margin-top: 6px; }
+.timeline-item summary {
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--accent-2);
+  list-style: none;
+  margin-top: 6px;
+}
+.timeline-item summary::-webkit-details-marker { display: none; }
+.timeline-item summary::before { content: "+ "; color: var(--accent); }
+.timeline-item details[open] summary::before { content: "− "; }
+.timeline-item details[open] summary { font-size: 0; }
+.timeline-item details[open] summary::after { content: "Show less"; font-size: 0.8rem; }
+.timeline-item details[open] summary::before { font-size: 0.8rem; }
+.timeline-item details ul { margin-top: 4px; }
+.timeline-item .tags { margin-top: 12px; }
+
+.skill-groups .skills { margin-top: 12px; gap: 6px; }
+.skill-groups .skills li { font-size: 0.75rem; padding: 4px 10px; background: rgba(110, 118, 129, 0.1); }
+.skill-groups .card p { margin-top: 8px; }
+
+.card.cert { border-left: 3px solid var(--accent); }

@@ -473,3 +473,28 @@ footer {
 .skill-groups .card p { margin-top: 8px; }
 
 .card.cert { border-left: 3px solid var(--accent); }
+
+/* ---------- Interactive terminal ---------- */
+.terminal { cursor: text; }
+.terminal-body {
+  height: 340px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(110, 118, 129, 0.4) transparent;
+}
+.terminal-body .err { color: #ff7b72; }
+.terminal-body .dim { opacity: 0.7; font-style: italic; }
+.terminal-body a { color: var(--accent-2); text-decoration: underline; }
+.term-input-line { display: flex; align-items: baseline; gap: 8px; }
+.term-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 0;
+  color: var(--accent-2);
+  font: inherit;
+  caret-color: var(--accent);
+}

@@ -449,29 +449,6 @@ footer {
 }
 
 /* ---------- Resume extras ---------- */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
-  margin-top: 40px;
-}
-.stat {
-  padding: 18px 20px;
-  border-radius: var(--radius);
-  background: var(--card);
-  border: 1px solid var(--border);
-}
-.stat b {
-  display: block;
-  font-size: 1.8rem;
-  line-height: 1.1;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.stat span { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
-
 .timeline-item .where { margin: 0; font-size: 0.9rem; color: var(--muted); }
 .timeline-item details { margin-top: 6px; }
 .timeline-item summary {

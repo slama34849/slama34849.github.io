@@ -38,5 +38,25 @@ document.querySelectorAll(".card").forEach((card) => {
   });
 });
 
+// Light / dark theme toggle. Light is the default; the choice is saved.
+(function themeToggle() {
+  const btn = document.querySelector(".theme-toggle");
+  if (!btn) return;
+  const root = document.documentElement;
+  const sync = () => {
+    const dark = root.dataset.theme === "dark";
+    btn.textContent = dark ? "☀️" : "🌙";
+    btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+  };
+  btn.addEventListener("click", () => {
+    const dark = root.dataset.theme !== "dark";
+    if (dark) root.dataset.theme = "dark";
+    else delete root.dataset.theme;
+    try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
+    sync();
+  });
+  sync();
+})();
+
 // Footer year.
 document.querySelectorAll("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));

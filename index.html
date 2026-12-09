@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Surya | Software Engineer</title>
+  <meta name="description" content="Surya, software engineer focused on SRE, cloud operations, and Kubernetes.">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --accent: #0969da;
+      --border: #d1d9e0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --text: #e6edf3;
+        --muted: #9198a1;
+        --accent: #4493f8;
+        --border: #3d444d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px 20px;
+    }
+    h1 { font-size: 2.2rem; margin-bottom: 0.2rem; }
+    h2 {
+      font-size: 1.3rem;
+      margin-top: 2.2rem;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tagline { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+    a { color: var(--accent); }
+    .project { margin-bottom: 1.4rem; }
+    .project h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
+    .project p { margin: 0.2rem 0 0; color: var(--muted); }
+    .tags { font-size: 0.85rem; color: var(--muted); }
+    footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Surya</h1>
+      <p class="tagline">Software engineer focused on site reliability, cloud operations, and Kubernetes.</p>
+    </header>
+
+    <section id="about">
+      <h2>About</h2>
+      <p>
+        I build and operate reliable systems. My work centers on Kubernetes, cloud infrastructure,
+        automation, and making production systems easier to run and understand.
+      </p>
+    </section>
+
+    <section id="projects">
+      <h2>Projects</h2>
+
+      <div class="project">
+        <h3>Job search automation agent</h3>
+        <p>A daily pipeline that collects new job postings from company career APIs, scores them against my profile, and tracks applications.</p>
+        <p class="tags">Python, APIs, LLMs</p>
+      </div>
+
+      <div class="project">
+        <h3>Kubernetes lab</h3>
+        <p>A cluster I build, break, and rebuild to practice operations, monitoring, and failure recovery.</p>
+        <p class="tags">Kubernetes, Linux, Cloud</p>
+      </div>
+
+      <!-- Add more projects here -->
+    </section>
+
+    <section id="skills">
+      <h2>Skills</h2>
+      <p>Kubernetes, Linux, cloud platforms, CI/CD, monitoring and observability, scripting, incident response.</p>
+    </section>
+
+    <section id="contact">
+      <h2>Contact</h2>
+      <p>
+        Email: <a href="mailto:you@example.com">you@example.com</a><br>
+        LinkedIn: <a href="https://www.linkedin.com/in/yourprofile">linkedin.com/in/yourprofile</a><br>
+        GitHub: <a href="https://github.com/yourusername">github.com/yourusername</a>
+      </p>
+    </section>
+
+    <footer>
+      &copy; 2026 Surya
+    </footer>
+  </main>
+</body>
+</html>

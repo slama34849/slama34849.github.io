@@ -23,10 +23,12 @@
     ],
     "skills.txt": [
       "cloud       AWS: EC2 S3 VPC IAM Lambda EKS ECS RDS DynamoDB SQS EventBridge",
-      "k8s         Kubernetes, EKS, Helm, Argo CD, Docker, OpenShift",
-      "iac/ci-cd   Terraform, CloudFormation, Ansible, GitHub Actions, Jenkins",
+      "k8s         Kubernetes, EKS, Helm, Argo CD, Docker, OpenShift, Ingress, Pod Identity, HPA, RBAC",
+      "iac/ci-cd   Terraform, CloudFormation, Ansible, GitHub Actions, Jenkins, Shell, Python",
+      "observe     OpenTelemetry, Prometheus, Grafana, Splunk, CloudWatch",
       "security    GuardDuty, AWS Config, KMS, Secrets Manager, IAM",
       "code        Python, FastAPI, React, Bash, SQL",
+      "ai          RAG, MCP, LangChain, LangSmith, LLM APIs",
     ],
     "experience.txt": [
       "2023-now   Software Engineering Advisor     The Cigna Group",

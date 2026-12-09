@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Projects | Surya</title>
+  <meta name="description" content="Projects by Surya: automation, Kubernetes, and cloud.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="projects">
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../">~/surya<span>_</span></a>
+      <ul class="nav-links">
+        <li><a href="../projects/" data-page="projects">projects</a></li>
+        <li><a href="../notes/" data-page="notes">notes</a></li>
+        <li><a href="../resume/" data-page="resume">resume</a></li>
+        <li><a href="../#contact" data-page="contact">contact</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <main>
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../">~</a> / projects</div>
+      <h1>Projects</h1>
+      <p>Things I've built, automated, and operated. More details coming soon.</p>
+    </header>
+
+    <section>
+      <div class="grid">
+        <!-- Copy a card block to add a new project. Point href at a repo or a page in this folder. -->
+        <a class="card reveal" href="#">
+          <span class="icon">// automation</span>
+          <span class="arrow">↗</span>
+          <h3>Job search automation agent</h3>
+          <p>A daily pipeline that collects new postings from company career APIs, scores them against my profile, and tracks applications.</p>
+          <div class="tags"><span class="tag">Python</span><span class="tag">APIs</span><span class="tag">LLMs</span></div>
+        </a>
+
+        <a class="card reveal" href="#">
+          <span class="icon">// kubernetes</span>
+          <span class="arrow">↗</span>
+          <h3>Kubernetes lab</h3>
+          <p>A cluster I build, break, and rebuild to practice operations, monitoring, and failure recovery.</p>
+          <div class="tags"><span class="tag">Kubernetes</span><span class="tag">Linux</span><span class="tag">Cloud</span></div>
+        </a>
+
+        <a class="card reveal" href="#">
+          <span class="icon">// aws</span>
+          <span class="arrow">↗</span>
+          <h3>EKS fundamentals</h3>
+          <p>Working through Deployments, rolling updates, and rollbacks on Amazon EKS.</p>
+          <div class="tags"><span class="tag">AWS EKS</span><span class="tag">kubectl</span><span class="tag wip">in progress</span></div>
+        </a>
+
+        <a class="card reveal" href="#">
+          <span class="icon">// api</span>
+          <span class="arrow">↗</span>
+          <h3>Drinks API</h3>
+          <p>A small REST API built with Flask and SQLAlchemy.</p>
+          <div class="tags"><span class="tag">Python</span><span class="tag">Flask</span><span class="tag">SQLAlchemy</span></div>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../">back home</a></footer>
+  <script src="../assets/js/main.js"></script>
+</body>
+</html>

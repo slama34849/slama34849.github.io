@@ -5,108 +5,108 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Surya | Software Engineer</title>
   <meta name="description" content="Surya, software engineer focused on SRE, cloud operations, and Kubernetes.">
-  <style>
-    :root {
-      --bg: #ffffff;
-      --text: #1f2328;
-      --muted: #59636e;
-      --accent: #0969da;
-      --border: #d1d9e0;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0d1117;
-        --text: #e6edf3;
-        --muted: #9198a1;
-        --accent: #4493f8;
-        --border: #3d444d;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.6;
-      color: var(--text);
-      background: var(--bg);
-    }
-    main {
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 48px 20px;
-    }
-    h1 { font-size: 2.2rem; margin-bottom: 0.2rem; }
-    h2 {
-      font-size: 1.3rem;
-      margin-top: 2.2rem;
-      padding-bottom: 6px;
-      border-bottom: 1px solid var(--border);
-    }
-    .tagline { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
-    a { color: var(--accent); }
-    .project { margin-bottom: 1.4rem; }
-    .project h3 { margin: 0 0 0.2rem; font-size: 1.05rem; }
-    .project p { margin: 0.2rem 0 0; color: var(--muted); }
-    .tags { font-size: 0.85rem; color: var(--muted); }
-    footer {
-      margin-top: 3rem;
-      padding-top: 1rem;
-      border-top: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="home">
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="./">~/surya<span>_</span></a>
+      <ul class="nav-links">
+        <li><a href="projects/" data-page="projects">projects</a></li>
+        <li><a href="notes/" data-page="notes">notes</a></li>
+        <li><a href="resume/" data-page="resume">resume</a></li>
+        <li><a href="#contact" data-page="contact">contact</a></li>
+      </ul>
+    </div>
+  </nav>
+
   <main>
-    <header>
-      <h1>Surya</h1>
-      <p class="tagline">Software engineer focused on site reliability, cloud operations, and Kubernetes.</p>
-    </header>
-
-    <section id="about">
-      <h2>About</h2>
-      <p>
-        I build and operate reliable systems. My work centers on Kubernetes, cloud infrastructure,
-        automation, and making production systems easier to run and understand.
-      </p>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="reveal">
+        <span class="status"><span class="dot"></span> all systems operational</span>
+        <h1>Hi, I'm Surya.<br><span class="gradient-text">I keep systems running.</span></h1>
+        <p class="lead">
+          Software engineer focused on site reliability, cloud operations, and Kubernetes.
+          I build, break, and rebuild infrastructure so production stays calm.
+        </p>
+        <div class="btn-row">
+          <a class="btn primary" href="projects/">View projects →</a>
+          <a class="btn" href="resume/">Resume</a>
+        </div>
+      </div>
+      <div class="terminal reveal">
+        <div class="terminal-bar"><i></i><i></i><i></i><span>surya@cluster: ~</span></div>
+        <div class="terminal-body" id="terminal-body"></div>
+      </div>
     </section>
 
-    <section id="projects">
-      <h2>Projects</h2>
-
-      <div class="project">
-        <h3>Job search automation agent</h3>
-        <p>A daily pipeline that collects new job postings from company career APIs, scores them against my profile, and tracks applications.</p>
-        <p class="tags">Python, APIs, LLMs</p>
+    <!-- Explore the folders -->
+    <section id="explore">
+      <p class="eyebrow">// explore</p>
+      <h2 class="section-title reveal">What's on this site</h2>
+      <div class="grid">
+        <a class="card reveal" href="projects/">
+          <span class="icon">01 / projects</span>
+          <span class="arrow">↗</span>
+          <h3>Projects</h3>
+          <p>Things I've built: automation agents, Kubernetes labs, cloud experiments.</p>
+        </a>
+        <a class="card reveal" href="notes/">
+          <span class="icon">02 / notes</span>
+          <span class="arrow">↗</span>
+          <h3>Notes</h3>
+          <p>What I'm learning: Kubernetes, EKS, Linux, and lessons from breaking things.</p>
+        </a>
+        <a class="card reveal" href="resume/">
+          <span class="icon">03 / resume</span>
+          <span class="arrow">↗</span>
+          <h3>Resume</h3>
+          <p>Experience, skills, and the path that got me here.</p>
+        </a>
       </div>
-
-      <div class="project">
-        <h3>Kubernetes lab</h3>
-        <p>A cluster I build, break, and rebuild to practice operations, monitoring, and failure recovery.</p>
-        <p class="tags">Kubernetes, Linux, Cloud</p>
-      </div>
-
-      <!-- Add more projects here -->
     </section>
 
+    <!-- Skills -->
     <section id="skills">
-      <h2>Skills</h2>
-      <p>Kubernetes, Linux, cloud platforms, CI/CD, monitoring and observability, scripting, incident response.</p>
+      <p class="eyebrow">// stack</p>
+      <h2 class="section-title reveal">Tools I work with</h2>
+      <ul class="skills reveal">
+        <li>Kubernetes</li>
+        <li>AWS EKS</li>
+        <li>Docker</li>
+        <li>Linux</li>
+        <li>Python</li>
+        <li>CI/CD</li>
+        <li>Terraform</li>
+        <li>Prometheus</li>
+        <li>Grafana</li>
+        <li>Bash</li>
+        <li>Git</li>
+        <li>Incident response</li>
+      </ul>
     </section>
 
+    <!-- Contact -->
     <section id="contact">
-      <h2>Contact</h2>
-      <p>
-        Email: <a href="mailto:you@example.com">you@example.com</a><br>
-        LinkedIn: <a href="https://www.linkedin.com/in/yourprofile">linkedin.com/in/yourprofile</a><br>
-        GitHub: <a href="https://github.com/yourusername">github.com/yourusername</a>
-      </p>
+      <div class="contact-card reveal">
+        <p class="eyebrow">// contact</p>
+        <h2>Let's build something reliable.</h2>
+        <p>Open to SRE, platform, and cloud engineering roles. The fastest way to reach me is email.</p>
+        <div class="btn-row">
+          <!-- TODO: replace with your real links -->
+          <a class="btn primary" href="mailto:you@example.com">Email me</a>
+          <a class="btn" href="https://www.linkedin.com/in/yourprofile">LinkedIn</a>
+          <a class="btn" href="https://github.com/slama34849">GitHub</a>
+        </div>
+      </div>
     </section>
-
-    <footer>
-      &copy; 2026 Surya
-    </footer>
   </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · built with plain HTML, CSS &amp; JS · hosted on GitHub Pages</footer>
+  <script src="assets/js/main.js"></script>
 </body>
 </html>

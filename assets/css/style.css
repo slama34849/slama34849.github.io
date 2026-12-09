@@ -570,3 +570,14 @@ footer {
 #skills .skills li { font-size: 0.8rem; padding: 7px 14px; border-radius: 999px; }
 #explore .card { padding: 28px; }
 .hero .lead { max-width: 480px; }
+
+/* "+ and more" chip at the end of the tools list */
+.skills li.more { padding: 0; border-style: dashed; border-color: var(--accent); }
+.skills li.more a {
+  display: block;
+  padding: 7px 14px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.skills li.more:hover { background: rgba(10, 143, 85, 0.08); }
+section[id] { scroll-margin-top: 70px; }

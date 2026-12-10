@@ -64,11 +64,9 @@
 
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const update = () => {
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    const progress = max > 0 ? Math.min(window.scrollY / max, 1) : 0;
     built.forEach(({ svg, speed }) => {
       const travel = Math.max(svg.getBoundingClientRect().width - window.innerWidth, 0);
-      svg.style.transform = `translateX(${-progress * travel * speed}px)`;
+      svg.style.transform = `translateX(${-Math.min(window.scrollY * 0.7, travel) * speed}px)`;
     });
   };
   window.addEventListener("scroll", () => requestAnimationFrame(update), { passive: true });

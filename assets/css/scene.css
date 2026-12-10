@@ -1,6 +1,6 @@
 /* Home page: a live service network that slides sideways as you scroll, plus the opening headline. */
-body[data-page="home"]::before,
-body[data-page="home"]::after { display: none; }
+body::before,
+body::after { display: none; }
 
 .network { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .network svg { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; }
@@ -51,3 +51,7 @@ body[data-page="home"]::after { display: none; }
 }
 
 .intro + main .hero { padding-top: 40px; }
+
+/* Fainter behind text on the inner pages, and left out of printouts. */
+body:not([data-page="home"]) .network { opacity: 0.55; }
+@media print { .network { display: none; } }

@@ -77,3 +77,26 @@ body:not([data-page="home"]) .network { opacity: 0.55; }
 
 /* No status text on the inner pages, where it would cover the content. */
 body:not([data-page="home"]) .network .status-label { display: none; }
+
+/* ---------- Space ---------- */
+[data-theme="dark"] { --bg: #03040c; --bg-2: #0a0c1d; --card: rgba(16, 19, 42, 0.72); --nav-bg: rgba(3, 4, 12, 0.7); }
+[data-theme="dark"] .network {
+  background:
+    radial-gradient(ellipse 60% 45% at 15% 25%, rgba(122, 76, 255, 0.2), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 85% 65%, rgba(40, 140, 255, 0.16), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 55% 100%, rgba(255, 80, 170, 0.1), transparent 70%);
+}
+.network .stars { fill: var(--text); opacity: 0.75; }
+:root:not([data-theme="dark"]) .network .stars { opacity: 0.25; }
+@keyframes twinkle { to { opacity: 0.15; } }
+
+.network .meteor {
+  position: absolute; top: 8%; left: 70%; width: 140px; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, var(--text), transparent);
+  animation: shoot 30s ease-in 1s infinite;
+}
+@keyframes shoot {
+  0% { opacity: 0; transform: rotate(-30deg) translateX(0); }
+  0.6% { opacity: 1; }
+  3.6%, 100% { opacity: 0; transform: rotate(-30deg) translateX(-520px); }
+}

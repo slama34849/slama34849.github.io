@@ -1,4 +1,4 @@
-// Builds a service network (nodes, links, traffic) and slides it sideways as the page scrolls down.
+// Builds a space scene (stars, shooting star, service network with traffic) and slides it sideways as the page scrolls down.
 (function networkBackground() {
   const root = document.querySelector(".network");
   if (!root) return;
@@ -20,6 +20,16 @@
       const a = (Math.PI / 3) * i - Math.PI / 2;
       return `${x + r * Math.cos(a)},${y + r * Math.sin(a)}`;
     }).join(" ");
+
+  // Background stars, with their own random numbers so the network layout stays put.
+  const sky = add(root, "svg", { class: "stars", viewBox: `0 0 ${WIDTH} ${HEIGHT}` });
+  for (let i = 0; i < 420; i++) {
+    const star = add(sky, "circle", { cx: Math.random() * WIDTH, cy: Math.random() * HEIGHT, r: 0.6 + Math.random() ** 3 * 2.2 });
+    if (i % 6 === 0) star.setAttribute("style", `animation: twinkle ${2 + Math.random() * 3}s ease-in-out -${Math.random() * 5}s infinite alternate`);
+  }
+  const meteor = document.createElement("div");
+  meteor.className = "meteor";
+  root.append(meteor);
 
   const layers = [
     { name: "far", speed: 0.5, cols: 17, rows: 5, size: 7 },
@@ -146,7 +156,7 @@
   setTimeout(strike, 2500);
   setInterval(strike, 30000);
   const update = () => {
-    built.forEach(({ svg, speed }) => {
+    [{ svg: sky, speed: 0.2 }, ...built].forEach(({ svg, speed }) => {
       const travel = Math.max(svg.getBoundingClientRect().width - window.innerWidth, 0);
       svg.style.transform = `translateX(${-Math.min(window.scrollY * 0.7, travel) * speed}px)`;
     });

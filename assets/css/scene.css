@@ -1,0 +1,53 @@
+/* Home page: a live service network that slides sideways as you scroll, plus the opening headline. */
+body[data-page="home"]::before,
+body[data-page="home"]::after { display: none; }
+
+.network { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.network svg { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; }
+.network .far { opacity: 0.4; }
+.network .near { opacity: 0.7; }
+.network .link { stroke: var(--muted); stroke-opacity: 0.28; stroke-width: 1.5; }
+.network .traffic {
+  stroke: var(--accent-2);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 6 94;
+  animation: flow 4s linear infinite;
+}
+.network .node polygon { fill: var(--bg-2); stroke: var(--muted); stroke-opacity: 0.45; stroke-width: 1.5; }
+.network .node circle { fill: var(--muted); }
+.network .on polygon { stroke: var(--accent); stroke-opacity: 1; }
+.network .on circle { fill: var(--accent); animation: led 1.5s ease-in-out infinite alternate; }
+@keyframes flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes led { from { opacity: 0.3; } to { opacity: 1; } }
+
+/* A soft patch behind the headline keeps it readable over the lines. */
+.intro { background: radial-gradient(ellipse 45% 42% at 50% 50%, var(--bg) 40%, transparent 100%); }
+
+.intro {
+  min-height: calc(100svh - 60px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+.intro .headline {
+  line-height: 1.1;
+  font-family: "Orbitron", var(--mono);
+  font-weight: 800;
+  font-size: clamp(2.2rem, 7.5vw, 6.5rem);
+  line-height: 1.1;
+  text-transform: uppercase;
+  margin: 18px 0 24px;
+}
+.intro .headline span { display: block; }
+.intro .kicker { font-family: var(--mono); font-weight: 700; letter-spacing: 0.18em; margin: 0; color: var(--accent); }
+.intro .sub { max-width: 520px; margin: 0; font-size: 1.1rem; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .network * { animation: none !important; }
+}
+
+.intro + main .hero { padding-top: 40px; }

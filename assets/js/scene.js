@@ -133,20 +133,18 @@
     }, 7000);
   };
 
-  if (document.body.dataset.page === "home") {
-    // Choose a node that is on screen and not hidden behind the headline.
-    const strike = () => {
-      if (document.hidden) return;
-      const m = near.svg.getScreenCTM();
-      const visible = near.nodes.filter((n) => {
-        const x = (n.x * m.a + m.e) / window.innerWidth, y = n.y * m.d + m.f;
-        return x > 0.03 && x < 0.97 && (x < 0.22 || x > 0.78) && y > 100 && y < window.innerHeight - 40;
-      });
-      if (visible.length) breakNode(visible[Math.floor(Math.random() * visible.length)]);
-    };
-    setTimeout(strike, 2500);
-    setInterval(strike, 20000);
-  }
+  // Choose a node that is on screen and off to one side, clear of the content.
+  const strike = () => {
+    if (document.hidden) return;
+    const m = near.svg.getScreenCTM();
+    const visible = near.nodes.filter((n) => {
+      const x = (n.x * m.a + m.e) / window.innerWidth, y = n.y * m.d + m.f;
+      return x > 0.03 && x < 0.97 && (x < 0.22 || x > 0.78) && y > 100 && y < window.innerHeight - 40;
+    });
+    if (visible.length) breakNode(visible[Math.floor(Math.random() * visible.length)]);
+  };
+  setTimeout(strike, 2500);
+  setInterval(strike, 30000);
   const update = () => {
     built.forEach(({ svg, speed }) => {
       const travel = Math.max(svg.getBoundingClientRect().width - window.innerWidth, 0);

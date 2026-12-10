@@ -38,7 +38,7 @@ document.querySelectorAll(".card").forEach((card) => {
   });
 });
 
-// Light / dark theme toggle. Light is the default; the choice is saved.
+// Light / dark theme toggle. Dark is the default; the choice is saved.
 (function themeToggle() {
   const btn = document.querySelector(".theme-toggle");
   if (!btn) return;

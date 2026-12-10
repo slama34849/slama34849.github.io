@@ -4,7 +4,7 @@
    ========================================================== */
 
 :root {
-  /* Light theme (default) */
+  /* Light theme */
   --bg: #f6f8fa;
   --bg-2: #ffffff;
   --card: rgba(255, 255, 255, 0.85);
@@ -28,7 +28,7 @@
   color-scheme: light;
 }
 
-/* Dark theme: chosen with the toggle. The terminal is always dark. */
+/* Dark theme (default). The terminal is always dark. */
 [data-theme="dark"],
 .terminal {
   --bg: #07090d;

@@ -21,9 +21,6 @@ body::after { display: none; }
 @keyframes flow { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 @keyframes led { from { opacity: 0.3; } to { opacity: 1; } }
 
-/* A soft patch behind the headline keeps it readable over the lines. */
-.intro { background: radial-gradient(ellipse 45% 42% at 50% 50%, var(--bg) 40%, transparent 100%); }
-
 .intro {
   min-height: calc(100svh - 60px);
   display: flex;
@@ -77,3 +74,6 @@ body:not([data-page="home"]) .network { opacity: 0.55; }
 .network .status-label.down { fill: var(--down); }
 .network .status-label.healing { fill: var(--warn); }
 .network .status-label.healed { fill: var(--accent); }
+
+/* No status text on the inner pages, where it would cover the content. */
+body:not([data-page="home"]) .network .status-label { display: none; }

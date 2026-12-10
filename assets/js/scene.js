@@ -32,8 +32,8 @@
   root.append(meteor);
 
   const layers = [
-    { name: "far", speed: 0.5, cols: 17, rows: 5, size: 7 },
-    { name: "near", speed: 1, cols: 11, rows: 3, size: 17 },
+    { name: "far", speed: 0.5, cols: 17, rows: 5, size: 5.5 },
+    { name: "near", speed: 1, cols: 11, rows: 3, size: 13.5 },
   ];
 
   const built = layers.map(({ name, speed, cols, rows, size }) => {

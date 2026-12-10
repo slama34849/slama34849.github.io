@@ -55,3 +55,25 @@ body::after { display: none; }
 /* Fainter behind text on the inner pages, and left out of printouts. */
 body:not([data-page="home"]) .network { opacity: 0.55; }
 @media print { .network { display: none; } }
+
+/* Mouse highlight */
+.network .link, .network .node polygon, .network .node circle { transition: stroke 0.3s, stroke-opacity 0.3s, fill 0.3s; }
+.network .link.hot { stroke: var(--accent-2); stroke-opacity: 0.75; stroke-width: 2.5; }
+.network .node.hot polygon { stroke: var(--accent-2); stroke-opacity: 1; stroke-width: 3; }
+.network .node.hot circle { fill: var(--accent-2); }
+
+/* Incident and recovery */
+.network { --down: #d1242f; }
+[data-theme="dark"] .network { --down: #ff6b6b; }
+.network .link.broken { stroke: var(--down); stroke-opacity: 0.8; stroke-width: 2; stroke-dasharray: 6 8; }
+.network .traffic.detour { stroke: var(--warn); animation-duration: 1.6s; }
+.network .node.down polygon { stroke: var(--down); stroke-opacity: 1; stroke-width: 4; }
+.network .node.down circle { fill: var(--down); animation: led 0.4s ease-in-out infinite alternate; }
+.network .node.healing polygon { stroke: var(--warn); stroke-opacity: 1; stroke-width: 4; }
+.network .node.healing circle { fill: var(--warn); animation: led 0.8s ease-in-out infinite alternate; }
+.network .node.healed polygon { stroke: var(--accent); stroke-opacity: 1; stroke-width: 4; }
+.network .node.healed circle { fill: var(--accent); }
+.network .status-label { font: 700 19px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 6px; }
+.network .status-label.down { fill: var(--down); }
+.network .status-label.healing { fill: var(--warn); }
+.network .status-label.healed { fill: var(--accent); }

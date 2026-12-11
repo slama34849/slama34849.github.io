@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pod lifecycle hooks and PodDisruptionBudgets | Surya</title>
+  <meta name="description" content="postStart and preStop hooks, graceful shutdown, and how PodDisruptionBudgets keep node drains and upgrades safe.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / lifecycle-pdb</div>
+      <h1>Pod lifecycle hooks and PodDisruptionBudgets</h1>
+      <p>Lifecycle hooks control how <strong>one pod</strong> starts and stops. A PodDisruptionBudget controls how many pods may be taken away <strong>at once</strong>. They solve different halves of the same problem, so they're usually used together: a node drain is safe only when the PDB limits the pace and the preStop hook makes each shutdown clean.</p>
+      <nav class="toc"><a href="#flow">A node drain, step by step</a><a href="#hooks">Lifecycle hooks</a><a href="#shutdown">Graceful shutdown done right</a><a href="#pdb">PodDisruptionBudget</a><a href="#together">Do people use them together?</a></nav>
+    </header>
+    <section id="flow">
+      <h2>A node drain, step by step</h2>
+<figure class="flow" data-label="Node drain with a PodDisruptionBudget and a preStop hook"><script type="application/json">{"w": 960, "h": 490, "nodes": [{"id": "admin", "x": 100, "y": 100, "label": "kubectl drain", "sub": "or node group upgrade", "w": 170}, {"id": "evict", "x": 340, "y": 100, "label": "Eviction API", "w": 150}, {"id": "pdb", "x": 580, "y": 100, "label": "PDB", "sub": "minAvailable 2 · allowed 1", "w": 190}, {"id": "svc", "x": 840, "y": 100, "label": "Service endpoints", "sub": "3 pods", "w": 170}, {"id": "pod", "x": 340, "y": 280, "label": "web-1", "sub": "node-1 · Ready", "w": 150}, {"id": "hook", "x": 580, "y": 280, "label": "preStop hook", "sub": "sleep 10", "w": 150}, {"id": "sig", "x": 840, "y": 280, "label": "SIGTERM", "sub": "app drains requests", "w": 170}, {"id": "rs", "x": 340, "y": 440, "label": "ReplicaSet", "sub": "desired 3", "w": 150}, {"id": "newpod", "x": 580, "y": 440, "label": "web-1 replacement", "sub": "node-2", "w": 170, "state": "hide"}], "steps": [{"text": "A node group upgrade, Cluster Autoscaler, Karpenter or you run a drain on node-1. The node is cordoned, then each pod is evicted through the Eviction API, not deleted directly.", "go": [["admin", "evict"]]}, {"text": "The Eviction API checks the PDB: 3 healthy pods, minAvailable 2, so 1 disruption is allowed. The eviction is accepted.", "go": [["evict", "pdb"]], "set": {"pdb": "new"}, "sub": {"pdb": "allowed 1 → 0"}}, {"text": "web-1 gets a deletion timestamp and the 30s grace period starts. Two things now happen in parallel: it's removed from Service endpoints, and the kubelet runs the preStop hook.", "go": [["evict", "pod"], ["pod", "svc"], ["pod", "hook"]], "set": {"pod": "bad"}, "sub": {"pod": "Terminating", "svc": "2 pods"}}, {"text": "The preStop sleep exists because endpoint removal spreads asynchronously: kube-proxy and the ALB need a few seconds to stop sending new requests. Without it, the app may exit while requests are still arriving.", "focus": ["hook"], "set": {"hook": "new"}, "sub": {"hook": "sleeping 10s"}}, {"text": "preStop finishes, so the kubelet sends SIGTERM. The app stops accepting connections, finishes in-flight requests and exits.", "go": [["hook", "sig"]], "set": {"sig": "new"}}, {"text": "The grace period covers preStop and shutdown together. If the app is still running at 30s, it gets SIGKILL.", "focus": ["sig"], "sub": {"sig": "SIGKILL at 30s if alive"}}, {"text": "Meanwhile the ReplicaSet sees only 2 of 3 pods and creates a replacement, which the scheduler puts on node-2.", "go": [["pod", "rs"], ["rs", "newpod"]], "set": {"newpod": "wait"}, "sub": {"newpod": "node-2 · starting"}}, {"text": "The replacement becomes Ready and joins the Service. The PDB sees 3 healthy pods again, so the drain can evict the next one.", "go": [["newpod", "svc"], ["admin", "evict"]], "set": {"newpod": "new", "pod": "hide", "hook": "old", "sig": "old", "pdb": ""}, "sub": {"newpod": "node-2 · Ready", "svc": "3 pods", "pdb": "allowed 0 → 1"}}, {"text": "If an eviction would break the budget, the API answers 429 and the drain retries. An EKS managed node group upgrade gives up after 15 minutes with PodEvictionFailure unless you force it.", "go": [["evict", "pdb"]], "set": {"pdb": "wait"}, "sub": {"pdb": "allowed 0 · 429, retry"}}]}</script></figure>
+    </section>
+    <section id="hooks">
+      <h2>Lifecycle hooks</h2>
+
+<div class="table-wrap"><table><thead><tr><th>Hook</th><th>Runs</th><th>Notes</th></tr></thead><tbody><tr><td><strong>postStart</strong></td><td>Right after the container is created</td><td>Runs alongside the entrypoint, not before it. The container isn't marked Running until it finishes. If it fails, the container is killed.</td></tr><tr><td><strong>preStop</strong></td><td>Before the container is stopped (delete, eviction, failed liveness, preemption)</td><td>Must finish before SIGTERM is sent. Counts against <code>terminationGracePeriodSeconds</code>. Not run when a container exits on its own.</td></tr></tbody></table></div>
+      <p>Hooks can use <code>exec</code> (a command in the container), <code>httpGet</code> (a request to the container), or <code>sleep</code> (built in, no <code>sleep</code> binary needed in the image).</p>
+<div class="code"><div class="file">container spec</div><pre><code>lifecycle:
+  postStart:
+    exec:
+      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo started at $(date) &gt; /tmp/started&quot;]
+  preStop:
+    sleep:
+      seconds: 10              # built-in action; for older clusters: exec: {command: [&quot;sleep&quot;, &quot;10&quot;]}
+    # or ask the app to drain:
+    # httpGet: { path: /shutdown, port: 8080 }</code></pre></div>
+    </section>
+    <section id="shutdown">
+      <h2>Graceful shutdown done right</h2>
+
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      terminationGracePeriodSeconds: 45    # preStop (10) + longest request (30) + margin
+      containers:
+        - name: web
+          image: ghcr.io/example/web:1.4.0
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            periodSeconds: 5
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }</code></pre></div>
+      <p>The order of events when a pod is deleted:</p>
+      <ol>
+        <li>Pod is marked Terminating; the grace period starts.</li>
+        <li>In parallel: endpoints controller removes the pod, kubelet runs <code>preStop</code>.</li>
+        <li>After <code>preStop</code>: SIGTERM to PID 1 in each container.</li>
+        <li>At the end of the grace period: SIGKILL. (If <code>preStop</code> is still running then, the kubelet allows a one-off 2 seconds more.)</li>
+      </ol>
+      <p class="callout">SIGTERM goes to PID 1. If your image starts the app through a shell script, the shell may swallow it. Use <code>exec</code> in the script, or an init like <code>tini</code>, so the app gets the signal. On EKS with <code>target-type: ip</code>, also set the target group's deregistration delay a bit below the grace period.</p>
+    </section>
+    <section id="pdb">
+      <h2>PodDisruptionBudget</h2>
+
+      <p>A PDB limits <strong>voluntary</strong> disruptions: anything that goes through the Eviction API. That covers <code>kubectl drain</code>, EKS managed node group upgrades, Cluster Autoscaler and Karpenter scale-down. It does <strong>not</strong> cover deleting pods directly, Deployment rolling updates (use <code>maxUnavailable</code> there), or node crashes.</p>
+<div class="code"><div class="file">pdb.yaml</div><pre><code>apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+spec:
+  minAvailable: 2               # or maxUnavailable: 1 (pick one; % works too, e.g. &quot;50%&quot;)
+  selector:
+    matchLabels: { app: web }
+  unhealthyPodEvictionPolicy: AlwaysAllow   # don&#x27;t let crash-looping pods block drains</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f pdb.yaml
+kubectl get pdb web
+# NAME   MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+# web    2               N/A               1                     10s
+
+# Try it: drain a node and watch evictions wait for replacements
+kubectl drain &lt;node&gt; --ignore-daemonsets --delete-emptydir-data
+kubectl uncordon &lt;node&gt;</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Good when</th></tr></thead><tbody><tr><td><code>maxUnavailable: 1</code></td><td>Most apps. Keeps working as you scale replicas up and down.</td></tr><tr><td><code>minAvailable: N</code></td><td>You need a fixed quorum, e.g. 2 of 3 for etcd-style systems.</td></tr><tr><td><code>minAvailable: 100%</code> or <code>maxUnavailable: 0</code></td><td>Never. Nodes can't be drained at all, and upgrades get stuck.</td></tr></tbody></table></div>
+      <p class="callout">A PDB on a single-replica Deployment with <code>minAvailable: 1</code> blocks every drain of that node. Run at least 2 replicas for anything with a PDB, and spread them across nodes and zones (see the scheduling notes) so one drain only touches one replica.</p>
+    </section>
+    <section id="together">
+      <h2>Do people use them together?</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>preStop hook</th><th>PodDisruptionBudget</th></tr></thead><tbody><tr><td>Scope</td><td>One container</td><td>A group of pods (label selector)</td></tr><tr><td>Answers</td><td>How does this pod shut down cleanly?</td><td>How many pods may go at once?</td></tr><tr><td>Protects against</td><td>Dropped in-flight requests, 502s from the ALB</td><td>Too many replicas gone during drains and upgrades</td></tr><tr><td>Applies to</td><td>Every termination: delete, eviction, rollout, liveness kill</td><td>Evictions only</td></tr></tbody></table></div>
+      <p>Yes. Production services usually have both, plus readiness probes and enough replicas spread across nodes. Without the PDB, a drain can remove all replicas at once. Without the preStop hook, each removal can drop a few requests. Neither one does the other's job.</p>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

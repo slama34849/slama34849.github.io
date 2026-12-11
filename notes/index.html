@@ -36,33 +36,105 @@
     <header class="page-head reveal">
       <div class="breadcrumb"><a href="../">~</a> / notes</div>
       <h1>Notes</h1>
-      <p>Short write-ups on what I'm learning. Full posts coming soon.</p>
+      <p>Short write-ups on what I'm learning.</p>
     </header>
 
     <section>
       <div class="list">
         <!-- Copy a list-item to add a note. Put the full note at notes/<slug>/index.html and link to it. -->
-        <a class="list-item reveal" href="#">
-          <time>coming soon</time>
+        <a class="list-item reveal" href="provision-cluster/">
+          <time>eks</time>
           <div>
-            <h3>Rolling updates and rollbacks with kubectl</h3>
-            <p>Updating a Deployment's image, watching the rollout, and undoing it when things go wrong.</p>
+            <h3>Provisioning an EKS cluster with eksctl</h3>
+            <p>Install eksctl on a Mac, then create a cluster with a single command or a YAML config file.</p>
           </div>
           <span class="arrow">→</span>
         </a>
-        <a class="list-item reveal" href="#">
-          <time>coming soon</time>
+        <a class="list-item reveal" href="pod-create-flow/">
+          <time>eks</time>
           <div>
-            <h3>Setting up an EKS cluster from scratch</h3>
-            <p>eksctl, node groups, IAM, and the first kubectl apply.</p>
+            <h3>What happens when you create a pod</h3>
+            <p>From kubectl apply to a Ready pod on EKS: API server, admission, etcd, controllers, scheduler, kubelet, containerd, VPC CNI and endpoints.</p>
           </div>
           <span class="arrow">→</span>
         </a>
-        <a class="list-item reveal" href="#">
-          <time>coming soon</time>
+        <a class="list-item reveal" href="ingress-gateway-api/">
+          <time>eks</time>
+          <div>
+            <h3>Ingress and Gateway API on EKS</h3>
+            <p>Install the AWS Load Balancer Controller, then expose an app through an ALB with Ingress or the Gateway API.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="autoscaling/">
+          <time>eks</time>
+          <div>
+            <h3>Autoscaling on EKS: HPA, VPA and Cluster Autoscaler</h3>
+            <p>Scale pods out with HPA, right-size them with VPA, and add nodes with Cluster Autoscaler.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="rolling-updates/">
+          <time>eks</time>
+          <div>
+            <h3>Rolling updates and rollbacks</h3>
+            <p>How a Deployment replaces pods without downtime, and how to undo a bad release.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="pod-identity-irsa/">
+          <time>eks</time>
+          <div>
+            <h3>EKS Pod Identity and IRSA</h3>
+            <p>Two ways to give a pod its own IAM role, how each one gets credentials, and how to set them up.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="secrets-ascp/">
+          <time>eks</time>
+          <div>
+            <h3>Secrets Manager secrets in pods with ASCP</h3>
+            <p>Mount AWS Secrets Manager secrets into EKS pods as files with the Secrets Store CSI Driver and the AWS provider.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="probes/">
+          <time>eks</time>
+          <div>
+            <h3>Liveness, readiness and startup probes</h3>
+            <p>The three probe types, the four ways to check, how the kubelet acts on each, and how probes tie into ALB health on EKS.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="scheduling/">
+          <time>eks</time>
+          <div>
+            <h3>Scheduling: affinity, taints, tolerations and spread</h3>
+            <p>Control which nodes pods land on with nodeSelector, node and pod affinity, taints and tolerations, topology spread and priority.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="topology-spread/">
+          <time>eks</time>
+          <div>
+            <h3>Topology spread constraints</h3>
+            <p>Spread replicas evenly across zones and nodes with topologySpreadConstraints: maxSkew, whenUnsatisfiable, minDomains, rollouts and EKS specifics.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="lifecycle-pdb/">
+          <time>eks</time>
+          <div>
+            <h3>Pod lifecycle hooks and PodDisruptionBudgets</h3>
+            <p>postStart and preStop hooks, graceful shutdown, and how PodDisruptionBudgets keep node drains and upgrades safe.</p>
+          </div>
+          <span class="arrow">→</span>
+        </a>
+        <a class="list-item reveal" href="breaking-my-lab/">
+          <time>lab</time>
           <div>
             <h3>What breaking my Kubernetes lab taught me</h3>
-            <p>Failure drills, what alerted, what didn't, and how I recovered.</p>
+            <p>Eight failure drills for an EKS lab: what to break, what should happen, what to watch, and how to recover.</p>
           </div>
           <span class="arrow">→</span>
         </a>

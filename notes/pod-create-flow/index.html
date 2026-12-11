@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What happens when you create a pod | Surya</title>
+  <meta name="description" content="From kubectl apply to a Ready pod on EKS: API server, admission, etcd, controllers, scheduler, kubelet, containerd, VPC CNI and endpoints.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / pod-create-flow</div>
+      <h1>What happens when you create a pod</h1>
+      <p>No component tells another what to do. Each one watches the API server for objects in a certain state and moves them one step forward. Following a single Deployment through that chain explains most of the ways a pod can get stuck.</p>
+      <nav class="toc"><a href="#flow">The flow</a><a href="#who">Who does what</a><a href="#manifest">Try it</a><a href="#status">Phases and conditions</a><a href="#stuck">Where pods get stuck</a></nav>
+    </header>
+    <section id="flow">
+      <h2>The flow</h2>
+<figure class="flow" data-label="Pod creation from kubectl apply to Ready"><script type="application/json">{"w": 960, "h": 600, "groups": [{"x": 200, "y": 30, "w": 740, "h": 250, "label": "EKS control plane (run by AWS)"}, {"x": 200, "y": 310, "w": 740, "h": 180, "label": "Worker node · node-2"}], "nodes": [{"id": "you", "x": 90, "y": 100, "label": "kubectl apply", "sub": "deployment.yaml", "w": 150}, {"id": "api", "x": 300, "y": 100, "label": "API server", "sub": "authn · RBAC · admission", "w": 170}, {"id": "etcd", "x": 420, "y": 230, "label": "etcd", "sub": "stores objects", "w": 130}, {"id": "cm", "x": 560, "y": 100, "label": "controller-manager", "sub": "Deployment → RS → Pod", "w": 180}, {"id": "sched", "x": 680, "y": 230, "label": "kube-scheduler", "w": 150}, {"id": "eps", "x": 830, "y": 100, "label": "EndpointSlice", "sub": "Service backends", "w": 160}, {"id": "kubelet", "x": 300, "y": 400, "label": "kubelet", "sub": "watches its node", "w": 150}, {"id": "cri", "x": 540, "y": 400, "label": "containerd", "sub": "CRI runtime", "w": 150}, {"id": "cni", "x": 820, "y": 350, "label": "VPC CNI", "sub": "IP from an ENI", "w": 150}, {"id": "pod", "x": 820, "y": 450, "label": "pod web-7d4b9", "sub": "not created", "w": 170, "state": "hide"}, {"id": "ecr", "x": 540, "y": 550, "label": "Amazon ECR", "sub": "image registry", "w": 150}], "steps": [{"text": "kubectl sends the Deployment to the API server. On EKS, kubectl signs a token with your IAM identity (aws eks get-token); access entries map it to a Kubernetes user, and RBAC checks you may create Deployments.", "go": [["you", "api"]]}, {"text": "Admission runs: mutating webhooks and defaults first, then validation (Pod Security, policy engines). The object is then written to etcd. kubectl returns here: “deployment created” only means it was stored.", "go": [["api", "etcd"]], "set": {"etcd": "new"}}, {"text": "The Deployment controller sees the new Deployment and creates a ReplicaSet. The ReplicaSet controller creates Pod objects. Each pod goes through admission too, which is where the Pod Identity webhook injects its env vars.", "go": [["api", "cm"], ["cm", "api"]], "set": {"pod": "wait"}, "sub": {"pod": "Pending · no node"}}, {"text": "The scheduler sees a pod with no nodeName, filters and scores the nodes, and writes a binding: nodeName = node-2.", "go": [["api", "sched"], ["sched", "api"]], "sub": {"pod": "Pending · node-2"}}, {"text": "The kubelet on node-2 watches for pods bound to its node and picks this one up.", "go": [["api", "kubelet"]], "set": {"kubelet": "new"}}, {"text": "The kubelet asks containerd, over the CRI, to create the pod sandbox: a pause container that holds the pod's network namespace.", "go": [["kubelet", "cri"]], "sub": {"pod": "ContainerCreating"}}, {"text": "containerd calls the VPC CNI. It gives the pod a secondary IP from one of the node's ENIs, so the pod has a real VPC address that ALBs and other VPC resources can reach directly.", "go": [["cri", "cni"], ["cni", "pod"]], "set": {"cni": "new"}, "sub": {"cni": "10.0.2.41 assigned", "pod": "ContainerCreating · 10.0.2.41"}}, {"text": "Volumes are mounted (EBS through its CSI driver, secrets through the Secrets Store CSI driver), and images are pulled from ECR using the node's IAM role.", "go": [["cri", "ecr"], ["ecr", "cri"]], "set": {"ecr": "new"}, "sub": {"ecr": "image pulled"}}, {"text": "Init containers run one by one to completion, then the app containers start. postStart hooks run, and the startup probe begins.", "go": [["cri", "pod"]], "sub": {"pod": "Running · not Ready"}}, {"text": "The readiness probe passes. The kubelet reports Ready to the API server, the EndpointSlice controller adds the pod IP, and kube-proxy and the Load Balancer Controller start sending traffic to it.", "go": [["kubelet", "api"], ["api", "cm"], ["cm", "eps"]], "set": {"pod": "new", "eps": "new"}, "sub": {"pod": "Running · Ready", "eps": "10.0.2.41 added"}}]}</script></figure>
+    </section>
+    <section id="who">
+      <h2>Who does what</h2>
+<div class="table-wrap"><table><thead><tr><th>Component</th><th>Watches for</th><th>Writes</th></tr></thead><tbody><tr><td>API server</td><td>(everything goes through it)</td><td>Validated objects into etcd</td></tr><tr><td>Deployment controller</td><td>Deployments</td><td>ReplicaSets</td></tr><tr><td>ReplicaSet controller</td><td>ReplicaSets with too few or too many pods</td><td>Pods</td></tr><tr><td>kube-scheduler</td><td>Pods with no <code>nodeName</code></td><td>A binding (sets <code>nodeName</code>)</td></tr><tr><td>kubelet</td><td>Pods bound to its own node</td><td>Pod status (IP, phase, conditions)</td></tr><tr><td>containerd + VPC CNI</td><td>Requests from the kubelet</td><td>Sandboxes, containers, pod IPs</td></tr><tr><td>EndpointSlice controller</td><td>Ready pods matching a Service selector</td><td>EndpointSlices</td></tr></tbody></table></div>
+      <p class="callout">Only the API server talks to etcd. Everything else watches the API server, so the kubelet and controllers never call each other directly. That's also why a deleted pod comes back: the ReplicaSet controller notices one is missing and creates another.</p>
+    </section>
+    <section id="manifest">
+      <h2>Try it</h2>
+
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      initContainers:                    # must finish before the app starts
+        - name: wait-for-dns
+          image: busybox:1.36
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;until nslookup kubernetes.default; do sleep 2; done&quot;]
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code># Terminal 1: watch events as each component acts
+kubectl get events -w --field-selector involvedObject.kind=Pod
+
+# Terminal 2
+kubectl apply -f deployment.yaml
+kubectl get deploy,rs,pods -l app=web -o wide -w
+
+# Afterwards: the full story of one pod
+kubectl describe pod -l app=web          # Events: Scheduled, Pulling, Pulled, Created, Started
+kubectl get pod -l app=web -o jsonpath=&#x27;{range .items[0].status.conditions[*]}{.type}={.status}{&quot;\n&quot;}{end}&#x27;
+
+# See the API calls kubectl makes
+kubectl apply -f deployment.yaml -v=8 2&gt;&amp;1 | grep -E &#x27;POST|PATCH|GET&#x27; | head</code></pre></div>
+    </section>
+    <section id="status">
+      <h2>Phases and conditions</h2>
+
+<div class="table-wrap"><table><thead><tr><th>Phase</th><th>Means</th></tr></thead><tbody><tr><td><code>Pending</code></td><td>Accepted, but not all containers are running: not scheduled yet, pulling images, or waiting on volumes or init containers.</td></tr><tr><td><code>Running</code></td><td>Bound to a node, and at least one container is running or restarting.</td></tr><tr><td><code>Succeeded</code></td><td>All containers exited 0 and won't restart (Jobs).</td></tr><tr><td><code>Failed</code></td><td>All containers stopped and at least one failed.</td></tr><tr><td><code>Unknown</code></td><td>The kubelet on the node can't be reached.</td></tr></tbody></table></div>
+      <p>Conditions turn true in this order, and the first one still false tells you where it's stuck:</p>
+<div class="table-wrap"><table><thead><tr><th>Condition</th><th>True when</th></tr></thead><tbody><tr><td><code>PodScheduled</code></td><td>The scheduler bound it to a node</td></tr><tr><td><code>PodReadyToStartContainers</code></td><td>Sandbox and network are ready</td></tr><tr><td><code>Initialized</code></td><td>All init containers finished</td></tr><tr><td><code>ContainersReady</code></td><td>All containers pass readiness</td></tr><tr><td><code>Ready</code></td><td>ContainersReady plus any readiness gates (e.g. ALB target health). Only now does it get traffic.</td></tr></tbody></table></div>
+    </section>
+    <section id="stuck">
+      <h2>Where pods get stuck</h2>
+<div class="table-wrap"><table><thead><tr><th>You see</th><th>Stuck at step</th><th>Usual cause on EKS</th></tr></thead><tbody><tr><td><code>Pending</code>, event <code>FailedScheduling</code></td><td>Scheduler</td><td>Not enough CPU/memory, taints, affinity rules, or a volume in another zone. See the scheduling notes.</td></tr><tr><td><code>ContainerCreating</code>, <code>failed to assign an IP address</code></td><td>VPC CNI</td><td>Node is out of pod IPs (max pods per instance type) or the subnet is out of addresses. Enable prefix delegation or use bigger subnets.</td></tr><tr><td><code>ContainerCreating</code>, <code>FailedMount</code></td><td>Volumes</td><td>EBS volume in another AZ, CSI driver missing, or a Secrets Manager permission error.</td></tr><tr><td><code>ImagePullBackOff</code> / <code>ErrImagePull</code></td><td>Image pull</td><td>Wrong tag, private registry without credentials, or node role missing ECR read access.</td></tr><tr><td><code>CreateContainerConfigError</code></td><td>Container create</td><td>A referenced ConfigMap or Secret doesn't exist.</td></tr><tr><td><code>Init:0/1</code> for a long time</td><td>Init containers</td><td>Init container waiting on something that never comes up.</td></tr><tr><td><code>CrashLoopBackOff</code></td><td>Containers running</td><td>App exits on start, or liveness keeps killing it. Check <code>kubectl logs --previous</code>.</td></tr><tr><td><code>Running</code> but <code>0/1</code> READY</td><td>Readiness</td><td>Readiness probe failing, or an ALB readiness gate waiting for the target to turn healthy.</td></tr></tbody></table></div><div class="code"><div class="file">shell</div><pre><code># VPC CNI: how many pods fit on a node, and turning on prefix delegation
+kubectl get node &lt;node&gt; -o jsonpath=&#x27;{.status.allocatable.pods}&#x27;
+kubectl set env daemonset aws-node -n kube-system ENABLE_PREFIX_DELEGATION=true
+# Nitro instances only; nodes launched after this also need a higher max-pods setting</code></pre></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

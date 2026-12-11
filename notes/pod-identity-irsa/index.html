@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EKS Pod Identity and IRSA | Surya</title>
+  <meta name="description" content="Two ways to give a pod its own IAM role, how each one gets credentials, and how to set them up.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / pod-identity-irsa</div>
+      <h1>EKS Pod Identity and IRSA</h1>
+      <p>Without either, a pod falls back to the node's IAM role, so every pod on the node shares the same permissions. Pod Identity and IRSA both give a single service account its own short-lived credentials.</p>
+      <nav class="toc"><a href="#compare">Which one to use</a><a href="#pi-flow">How Pod Identity works</a><a href="#pi">Set up Pod Identity</a><a href="#irsa-flow">How IRSA works</a><a href="#irsa">Set up IRSA</a><a href="#debug">Troubleshooting</a></nav>
+    </header>
+    <section id="compare">
+      <h2>Which one to use</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>EKS Pod Identity</th><th>IRSA</th></tr></thead><tbody><tr><td>Setup</td><td>Install the agent add-on once, then one API call per role</td><td>OIDC provider per cluster, trust policy per role, annotation on the service account</td></tr><tr><td>Trust policy</td><td>Always <code>pods.eks.amazonaws.com</code>, the same for every cluster</td><td>Names the cluster's OIDC provider, so you edit it for each new cluster</td></tr><tr><td>Where the link lives</td><td>EKS API (association)</td><td>Service account annotation</td></tr><tr><td>Credentials from</td><td>Pod Identity Agent on the node, then EKS Auth API</td><td>STS <code>AssumeRoleWithWebIdentity</code>, called from the pod</td></tr><tr><td>Session tags (ABAC)</td><td>Yes: cluster, namespace, service account, pod</td><td>No</td></tr><tr><td>Works on</td><td>EKS on EC2 (not Fargate)</td><td>EKS incl. Fargate, EKS Anywhere, self-managed Kubernetes</td></tr></tbody></table></div>
+      <p>Use <strong>Pod Identity</strong> for new EKS workloads. Use <strong>IRSA</strong> for Fargate, non-EKS clusters, or tools that don't support Pod Identity yet. Both can run in the same cluster.</p>
+    </section>
+    <section id="pi-flow">
+      <h2>How Pod Identity works</h2>
+<figure class="flow" data-label="EKS Pod Identity credential flow"><script type="application/json">{"w": 960, "h": 460, "groups": [{"x": 230, "y": 30, "w": 470, "h": 120, "label": "EKS control plane"}, {"x": 230, "y": 240, "w": 470, "h": 120, "label": "Worker node"}], "nodes": [{"id": "admin", "x": 100, "y": 95, "label": "You", "sub": "aws / eksctl", "w": 120}, {"id": "assoc", "x": 340, "y": 95, "label": "EKS API", "sub": "ns + SA → role", "w": 170}, {"id": "hook", "x": 580, "y": 95, "label": "Pod Identity webhook", "w": 170}, {"id": "pod", "x": 340, "y": 305, "label": "app pod", "sub": "SA: s3-reader", "w": 170}, {"id": "agent", "x": 580, "y": 305, "label": "Pod Identity Agent", "sub": "169.254.170.23", "w": 170}, {"id": "auth", "x": 840, "y": 200, "label": "EKS Auth API", "sub": "AssumeRoleForPodIdentity", "w": 190}, {"id": "s3", "x": 840, "y": 410, "label": "Amazon S3"}], "steps": [{"text": "You create an IAM role that trusts pods.eks.amazonaws.com, then an association: namespace + service account → that role.", "go": [["admin", "assoc"]], "set": {"assoc": "new"}}, {"text": "A pod using that service account is created. The webhook injects AWS_CONTAINER_CREDENTIALS_FULL_URI and mounts a projected service account token.", "go": [["hook", "pod"]]}, {"text": "The AWS SDK in the pod finds the variable and asks the Pod Identity Agent (a DaemonSet on the node) for credentials, sending the token.", "go": [["pod", "agent"]]}, {"text": "The agent calls the EKS Auth API's AssumeRoleForPodIdentity with the token.", "go": [["agent", "auth"]]}, {"text": "EKS Auth validates the token, looks up the association for this cluster, namespace and service account, and returns temporary credentials tagged with them.", "go": [["assoc", "auth"], ["auth", "agent"]]}, {"text": "The agent hands the credentials to the SDK. The SDK refreshes them before they expire.", "go": [["agent", "pod"]], "set": {"pod": "new"}, "sub": {"pod": "has role creds"}}, {"text": "The pod calls S3 as the role. The node's own role isn't involved.", "go": [["pod", "s3"]]}]}</script></figure>
+    </section>
+    <section id="pi">
+      <h2>Set up Pod Identity</h2>
+
+<div class="code"><div class="file">shell</div><pre><code># 1. Agent add-on (once per cluster)
+eksctl create addon --cluster surya-eks --region us-east-1 --name eks-pod-identity-agent
+kubectl get daemonset eks-pod-identity-agent -n kube-system</code></pre></div>
+<div class="code"><div class="file">pod-identity-trust.json</div><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: { &quot;Service&quot;: &quot;pods.eks.amazonaws.com&quot; },
+      &quot;Action&quot;: [&quot;sts:AssumeRole&quot;, &quot;sts:TagSession&quot;]
+    }
+  ]
+}</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code># 2. Role with that trust policy and the permissions the app needs
+aws iam create-role --role-name s3-reader-pod-role \
+  --assume-role-policy-document file://pod-identity-trust.json
+aws iam attach-role-policy --role-name s3-reader-pod-role \
+  --policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess
+
+# 3. Associate it with namespace + service account
+aws eks create-pod-identity-association \
+  --cluster-name surya-eks --region us-east-1 \
+  --namespace default --service-account s3-reader \
+  --role-arn arn:aws:iam::$ACCOUNT_ID:role/s3-reader-pod-role
+
+aws eks list-pod-identity-associations --cluster-name surya-eks --region us-east-1</code></pre></div>
+      <p>Or steps 2 and 3 in one eksctl command:</p>
+<div class="code"><div class="file">shell</div><pre><code>eksctl create podidentityassociation \
+  --cluster surya-eks --region us-east-1 \
+  --namespace default --service-account-name s3-reader \
+  --role-name s3-reader-pod-role \
+  --permission-policy-arns arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess</code></pre></div>
+<div class="code"><div class="file">pod-identity-test.yaml</div><pre><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: s3-reader
+  namespace: default        # no annotation needed for Pod Identity
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: aws-cli
+  namespace: default
+spec:
+  serviceAccountName: s3-reader
+  containers:
+    - name: aws-cli
+      image: amazon/aws-cli
+      command: [&quot;sleep&quot;, &quot;infinity&quot;]</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f pod-identity-test.yaml
+kubectl exec aws-cli -- env | grep AWS_CONTAINER
+kubectl exec aws-cli -- aws sts get-caller-identity   # assumed-role/s3-reader-pod-role/...
+kubectl exec aws-cli -- aws s3 ls</code></pre></div>
+      <p class="callout">Pods that already exist keep their old credentials. Restart them after you create or change an association, because the webhook only acts when a pod is created.</p>
+    </section>
+    <section id="irsa-flow">
+      <h2>How IRSA works</h2>
+<figure class="flow" data-label="IRSA credential flow"><script type="application/json">{"w": 960, "h": 460, "groups": [{"x": 20, "y": 240, "w": 450, "h": 120, "label": "EKS cluster"}], "nodes": [{"id": "admin", "x": 100, "y": 95, "label": "You", "sub": "eksctl / IAM", "w": 120}, {"id": "iam", "x": 340, "y": 95, "label": "IAM OIDC provider", "sub": "trusts cluster issuer", "w": 170}, {"id": "hook", "x": 590, "y": 95, "label": "Pod Identity webhook", "sub": "in control plane", "w": 170}, {"id": "issuer", "x": 840, "y": 95, "label": "Cluster OIDC issuer", "sub": "public signing keys", "w": 170}, {"id": "sa", "x": 110, "y": 305, "label": "ServiceAccount", "sub": "role-arn annotation", "w": 160}, {"id": "pod", "x": 350, "y": 305, "label": "app pod", "sub": "SA: s3-reader", "w": 150}, {"id": "sts", "x": 640, "y": 305, "label": "AWS STS", "sub": "AssumeRoleWithWebIdentity", "w": 200}, {"id": "s3", "x": 640, "y": 420, "label": "Amazon S3"}], "steps": [{"text": "You register the cluster's OIDC issuer URL as an IAM identity provider, so IAM trusts tokens the cluster signs.", "go": [["admin", "iam"]], "set": {"iam": "new"}}, {"text": "You create a role whose trust policy names that provider and only allows system:serviceaccount:default:s3-reader, then annotate the service account with the role ARN.", "go": [["admin", "sa"]], "set": {"sa": "new"}}, {"text": "A pod using the service account is created. The webhook sees the annotation and injects AWS_ROLE_ARN, AWS_WEB_IDENTITY_TOKEN_FILE and a projected token with audience sts.amazonaws.com.", "go": [["sa", "hook"], ["hook", "pod"]]}, {"text": "The SDK in the pod calls STS AssumeRoleWithWebIdentity directly, passing the signed token and role ARN.", "go": [["pod", "sts"]]}, {"text": "STS checks the token signature against the issuer's public keys, and checks the trust policy's sub and aud conditions.", "go": [["sts", "issuer"], ["iam", "sts"]]}, {"text": "STS returns temporary credentials (1 hour by default). The kubelet rotates the token and the SDK refreshes the credentials.", "go": [["sts", "pod"]], "set": {"pod": "new"}, "sub": {"pod": "has role creds"}}, {"text": "The pod calls S3 as the role.", "go": [["pod", "s3"]]}]}</script></figure>
+    </section>
+    <section id="irsa">
+      <h2>Set up IRSA</h2>
+
+<div class="code"><div class="file">shell</div><pre><code># 1. OIDC provider (once per cluster; skip if you used --with-oidc / withOIDC: true)
+eksctl utils associate-iam-oidc-provider --cluster surya-eks --region us-east-1 --approve
+
+# 2. Role + annotated service account in one command
+eksctl create iamserviceaccount \
+  --cluster surya-eks --region us-east-1 \
+  --namespace default --name s3-reader-irsa \
+  --role-name s3-reader-irsa-role \
+  --attach-policy-arn arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess \
+  --approve</code></pre></div>
+      <p>Doing it by hand shows what eksctl writes. First get the issuer ID:</p>
+<div class="code"><div class="file">shell</div><pre><code>aws eks describe-cluster --name surya-eks --region us-east-1 \
+  --query &quot;cluster.identity.oidc.issuer&quot; --output text
+# https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE</code></pre></div>
+<div class="code"><div class="file">irsa-trust.json</div><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Principal&quot;: {
+        &quot;Federated&quot;: &quot;arn:aws:iam::111122223333:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE&quot;
+      },
+      &quot;Action&quot;: &quot;sts:AssumeRoleWithWebIdentity&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: {
+          &quot;oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE:sub&quot;: &quot;system:serviceaccount:default:s3-reader-irsa&quot;,
+          &quot;oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE:aud&quot;: &quot;sts.amazonaws.com&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></div>
+<div class="code"><div class="file">irsa-test.yaml</div><pre><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: s3-reader-irsa
+  namespace: default
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/s3-reader-irsa-role
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: aws-cli-irsa
+spec:
+  serviceAccountName: s3-reader-irsa
+  containers:
+    - name: aws-cli
+      image: amazon/aws-cli
+      command: [&quot;sleep&quot;, &quot;infinity&quot;]</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f irsa-test.yaml
+kubectl exec aws-cli-irsa -- env | grep -E &#x27;AWS_ROLE_ARN|AWS_WEB_IDENTITY&#x27;
+kubectl exec aws-cli-irsa -- aws sts get-caller-identity</code></pre></div>
+    </section>
+    <section id="debug">
+      <h2>Troubleshooting</h2>
+<div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Likely cause</th></tr></thead><tbody><tr><td><code>get-caller-identity</code> shows the <code>NodeInstanceRole</code></td><td>Pod was created before the association/annotation, or uses a different service account. Restart it.</td></tr><tr><td>Pod Identity: no <code>AWS_CONTAINER_*</code> variables</td><td>Agent add-on missing, or the association's namespace/service account doesn't match.</td></tr><tr><td>IRSA: <code>InvalidIdentityToken</code></td><td>OIDC provider missing, or the issuer ID in the trust policy belongs to another cluster.</td></tr><tr><td>IRSA: <code>AccessDenied</code> on AssumeRoleWithWebIdentity</td><td><code>sub</code> condition doesn't match <code>system:serviceaccount:&lt;ns&gt;:&lt;name&gt;</code>.</td></tr><tr><td>Old SDK ignores Pod Identity</td><td>Pod Identity needs a recent AWS SDK. Upgrade the SDK, or use IRSA for that app.</td></tr></tbody></table></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

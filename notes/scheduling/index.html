@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scheduling: affinity, taints, tolerations and spread | Surya</title>
+  <meta name="description" content="Control which nodes pods land on with nodeSelector, node and pod affinity, taints and tolerations, topology spread and priority.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / scheduling</div>
+      <h1>Scheduling: affinity, taints, tolerations and spread</h1>
+      <p>The scheduler picks a node for every new pod in two passes: it filters out nodes that can't run the pod, then scores the rest. Every setting on this page either removes nodes in the filter pass or changes the scores.</p>
+      <nav class="toc"><a href="#flow">How the scheduler picks a node</a><a href="#labels">Node labels you get on EKS</a><a href="#selector">nodeSelector and nodeName</a><a href="#node-affinity">Node affinity</a><a href="#pod-affinity">Pod affinity and anti-affinity</a><a href="#spread">Topology spread constraints</a><a href="#taints">Taints and tolerations</a><a href="#priority">Priority and preemption</a><a href="#summary">Which tool for which job</a></nav>
+    </header>
+    <section id="flow">
+      <h2>How the scheduler picks a node</h2>
+<figure class="flow" data-label="kube-scheduler filtering and scoring nodes"><script type="application/json">{"w": 960, "h": 480, "groups": [{"x": 500, "y": 30, "w": 440, "h": 430, "label": "Nodes in the cluster"}], "nodes": [{"id": "pod", "x": 100, "y": 250, "label": "web pod", "sub": "Pending", "w": 150, "state": "wait"}, {"id": "sched", "x": 330, "y": 250, "label": "kube-scheduler", "w": 150}, {"id": "gpu", "x": 610, "y": 100, "label": "gpu-1", "sub": "zone a · taint gpu", "w": 180}, {"id": "spot", "x": 610, "y": 250, "label": "spot-1", "sub": "zone a · SPOT", "w": 180}, {"id": "od1", "x": 610, "y": 400, "label": "od-1", "sub": "zone a · runs web-1", "w": 180}, {"id": "od2", "x": 830, "y": 100, "label": "od-2", "sub": "zone b · runs web-2", "w": 180}, {"id": "od4", "x": 830, "y": 250, "label": "od-4", "sub": "zone b · free", "w": 180}, {"id": "od3", "x": 830, "y": 400, "label": "od-3", "sub": "zone c · free", "w": 180}], "steps": [{"text": "A Deployment scales web to 3. The new pod has no node yet, so it's Pending. The scheduler takes it from its queue.", "go": [["pod", "sched"]]}, {"text": "Filter: taints. gpu-1 has the taint dedicated=gpu:NoSchedule and the pod has no matching toleration, so gpu-1 is out.", "focus": ["gpu"], "set": {"gpu": "bad"}, "sub": {"gpu": "taint not tolerated"}}, {"text": "Filter: node affinity. The pod requires eks.amazonaws.com/capacityType = ON_DEMAND, so the Spot node is out.", "focus": ["spot"], "set": {"spot": "bad"}, "sub": {"spot": "affinity: not ON_DEMAND"}}, {"text": "Filter: resources. The pod requests 250m CPU; od-2 has only 150m left unrequested, so it's out.", "focus": ["od2"], "set": {"od2": "bad"}, "sub": {"od2": "insufficient cpu"}}, {"text": "Filter: pod anti-affinity. The pod must not share a node (topologyKey hostname) with another web pod, and od-1 already runs web-1.", "focus": ["od1"], "set": {"od1": "bad"}, "sub": {"od1": "anti-affinity: has web-1"}}, {"text": "Score the survivors. Topology spread across zones prefers zone c (no web pods) over zone b (web-2 is there), so od-3 scores higher.", "focus": ["od4", "od3"], "set": {"od4": "wait", "od3": "new"}, "sub": {"od4": "score 62", "od3": "score 91"}}, {"text": "Bind: the scheduler sets nodeName = od-3. The kubelet on od-3 sees the pod and starts it. If no node had survived, the pod would stay Pending and Cluster Autoscaler or Karpenter would add one.", "go": [["sched", "od3"]], "set": {"pod": "new", "od1": "old", "od2": "old", "gpu": "old", "spot": "old", "od4": "old"}, "sub": {"pod": "Running on od-3", "od3": "zone c · runs web-3"}}]}</script></figure>
+    </section>
+    <section id="labels">
+      <h2>Node labels you get on EKS</h2>
+
+      <p>Most rules match node labels. EKS nodes come with these, and you can add your own in the node group config.</p>
+<div class="table-wrap"><table><thead><tr><th>Label</th><th>Example value</th></tr></thead><tbody><tr><td><code>topology.kubernetes.io/zone</code></td><td>us-east-1a</td></tr><tr><td><code>kubernetes.io/hostname</code></td><td>ip-192-168-12-34.ec2.internal</td></tr><tr><td><code>kubernetes.io/arch</code></td><td>amd64 / arm64</td></tr><tr><td><code>node.kubernetes.io/instance-type</code></td><td>t3.medium</td></tr><tr><td><code>eks.amazonaws.com/nodegroup</code></td><td>surya-eks-ng-public1</td></tr><tr><td><code>eks.amazonaws.com/capacityType</code></td><td>ON_DEMAND / SPOT</td></tr></tbody></table></div>
+<div class="code"><div class="file">cluster.yaml (node group with a label and a taint)</div><pre><code>managedNodeGroups:
+  - name: ng-gpu
+    instanceType: g5.xlarge
+    desiredCapacity: 1
+    labels:
+      workload: gpu
+    taints:
+      - key: dedicated
+        value: gpu
+        effect: NoSchedule</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl get nodes -L topology.kubernetes.io/zone,eks.amazonaws.com/capacityType,workload
+kubectl label node &lt;node&gt; disktype=ssd          # ad-hoc label (lost when the node is replaced)</code></pre></div>
+    </section>
+    <section id="selector">
+      <h2>nodeSelector and nodeName</h2>
+
+      <p>The simplest rule: the node must have all these labels.</p>
+<div class="code"><div class="file">pod spec</div><pre><code>spec:
+  nodeSelector:
+    kubernetes.io/arch: arm64
+    workload: general</code></pre></div>
+      <p><code>nodeName</code> skips the scheduler entirely and puts the pod on one named node. It ignores taints and resources, so it's only for debugging.</p>
+    </section>
+    <section id="node-affinity">
+      <h2>Node affinity</h2>
+
+      <p>Like nodeSelector, but with operators (<code>In</code>, <code>NotIn</code>, <code>Exists</code>, <code>DoesNotExist</code>, <code>Gt</code>, <code>Lt</code>) and a soft version.</p>
+<div class="code"><div class="file">pod spec</div><pre><code>spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:      # hard: filter
+        nodeSelectorTerms:
+          - matchExpressions:                              # terms are ORed, expressions ANDed
+              - key: eks.amazonaws.com/capacityType
+                operator: In
+                values: [&quot;ON_DEMAND&quot;]
+              - key: kubernetes.io/arch
+                operator: In
+                values: [&quot;amd64&quot;, &quot;arm64&quot;]
+      preferredDuringSchedulingIgnoredDuringExecution:     # soft: score
+        - weight: 80
+          preference:
+            matchExpressions:
+              - key: node.kubernetes.io/instance-type
+                operator: In
+                values: [&quot;m6i.large&quot;, &quot;m7i.large&quot;]</code></pre></div>
+      <p class="callout"><code>IgnoredDuringExecution</code> means the rule is only checked at scheduling time. If you relabel a node later, pods already on it stay.</p>
+    </section>
+    <section id="pod-affinity">
+      <h2>Pod affinity and anti-affinity</h2>
+
+      <p>Rules about <strong>other pods</strong>: run near them (affinity) or away from them (anti-affinity). <code>topologyKey</code> sets what "near" means: the same node (<code>kubernetes.io/hostname</code>) or the same zone (<code>topology.kubernetes.io/zone</code>).</p>
+<div class="code"><div class="file">pod spec</div><pre><code>spec:
+  affinity:
+    podAntiAffinity:
+      # Never two web pods on one node
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels: { app: web }
+          topologyKey: kubernetes.io/hostname
+    podAffinity:
+      # Prefer the same zone as the cache, to save cross-zone traffic
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 50
+          podAffinityTerm:
+            labelSelector:
+              matchLabels: { app: redis }
+            topologyKey: topology.kubernetes.io/zone</code></pre></div>
+      <p class="callout">Required anti-affinity on hostname caps replicas at the number of nodes: the 5th pod on a 4-node cluster stays Pending. For "spread out as much as possible", use topology spread constraints instead.</p>
+    </section>
+    <section id="spread">
+      <h2>Topology spread constraints</h2>
+
+      <p>Keeps pods evenly spread across zones or nodes. <code>maxSkew</code> is the largest allowed difference in pod count between any two zones.</p>
+<div class="code"><div class="file">pod spec</div><pre><code>spec:
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule     # hard; ScheduleAnyway = soft
+      labelSelector:
+        matchLabels: { app: web }
+      matchLabelKeys: [&quot;pod-template-hash&quot;] # count only pods of the same rollout
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels: { app: web }</code></pre></div>
+      <p>With 6 replicas over 3 zones this gives 2-2-2. If one zone has no room, <code>DoNotSchedule</code> leaves pods Pending rather than going to 3-3-0.</p>
+      <p>More detail, with an animated example: <a href="../topology-spread/">topology spread constraints</a>.</p>
+    </section>
+    <section id="taints">
+      <h2>Taints and tolerations</h2>
+
+      <p>Affinity pulls pods toward nodes. A taint pushes pods <strong>away</strong> from a node, unless the pod has a matching toleration. A toleration only allows a pod on the node; it doesn't send it there. To dedicate nodes, use both: a taint to keep others off, and node affinity to send the right pods.</p>
+<div class="table-wrap"><table><thead><tr><th>Effect</th><th>New pods without toleration</th><th>Pods already running</th></tr></thead><tbody><tr><td><code>NoSchedule</code></td><td>Not scheduled</td><td>Stay</td></tr><tr><td><code>PreferNoSchedule</code></td><td>Avoided if possible</td><td>Stay</td></tr><tr><td><code>NoExecute</code></td><td>Not scheduled</td><td>Evicted (after <code>tolerationSeconds</code>, if set)</td></tr></tbody></table></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl taint nodes &lt;node&gt; dedicated=gpu:NoSchedule
+kubectl taint nodes &lt;node&gt; dedicated=gpu:NoSchedule-     # trailing &quot;-&quot; removes it
+kubectl describe node &lt;node&gt; | grep Taints</code></pre></div>
+<div class="code"><div class="file">gpu-workload.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trainer
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: trainer }
+  template:
+    metadata:
+      labels: { app: trainer }
+    spec:
+      tolerations:                     # allowed on the tainted GPU nodes...
+        - key: dedicated
+          operator: Equal
+          value: gpu
+          effect: NoSchedule
+      affinity:                        # ...and required to go there
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: workload
+                    operator: In
+                    values: [&quot;gpu&quot;]
+      containers:
+        - name: trainer
+          image: ghcr.io/example/trainer:2.0
+          resources:
+            limits: { nvidia.com/gpu: 1 }</code></pre></div>
+      <p>Kubernetes adds taints itself: <code>node.kubernetes.io/not-ready</code> and <code>node.kubernetes.io/unreachable</code> (NoExecute) when a node fails. Every pod gets a default 300-second toleration for them, which is why pods on a dead node are rescheduled about 5 minutes later. Lower it for faster failover:</p>
+<div class="code"><div class="file">pod spec</div><pre><code>tolerations:
+  - key: node.kubernetes.io/unreachable
+    operator: Exists
+    effect: NoExecute
+    tolerationSeconds: 60</code></pre></div>
+    </section>
+    <section id="priority">
+      <h2>Priority and preemption</h2>
+
+      <p>When nothing fits, a higher-priority pod can evict (preempt) lower-priority pods to make room.</p>
+<div class="code"><div class="file">priority.yaml</div><pre><code>apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: business-critical
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority    # Never = jump the queue but don&#x27;t evict
+description: &quot;Customer-facing services&quot;
+---
+# in the pod spec
+spec:
+  priorityClassName: business-critical</code></pre></div>
+      <p class="callout">Leave <code>system-cluster-critical</code> and <code>system-node-critical</code> for cluster add-ons. Preemption respects PodDisruptionBudgets only on a best-effort basis.</p>
+    </section>
+    <section id="summary">
+      <h2>Which tool for which job</h2>
+<div class="table-wrap"><table><thead><tr><th>I want to…</th><th>Use</th></tr></thead><tbody><tr><td>Run only on arm64 / a node group</td><td><code>nodeSelector</code> or required node affinity</td></tr><tr><td>Prefer an instance type but don't require it</td><td>Preferred node affinity</td></tr><tr><td>Keep everyone else off GPU or special nodes</td><td>Taint on the node + toleration on the right pods</td></tr><tr><td>Spread replicas across zones</td><td>Topology spread constraints</td></tr><tr><td>Never two replicas on one node</td><td>Required pod anti-affinity on hostname</td></tr><tr><td>Run next to another service</td><td>Pod affinity</td></tr><tr><td>Make sure critical pods get room</td><td>PriorityClass</td></tr></tbody></table></div>
+<div class="code"><div class="file">shell</div><pre><code># Why is my pod Pending?
+kubectl describe pod &lt;pod&gt;
+# Events: 0/6 nodes are available: 1 node(s) had untolerated taint {dedicated: gpu},
+#   1 node(s) didn&#x27;t match Pod&#x27;s node affinity/selector, 1 Insufficient cpu,
+#   1 node(s) didn&#x27;t match pod anti-affinity rules ...</code></pre></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

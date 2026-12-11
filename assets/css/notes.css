@@ -1,0 +1,109 @@
+/* Notes pages: article layout, code blocks and animated diagrams. */
+.article section { padding-top: 56px; }
+.article h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); margin-bottom: 16px; }
+.article h3 { font-size: 1.1rem; margin: 28px 0 10px; }
+.article p, .article li { color: var(--muted); }
+.article p strong, .article li strong, .article td { color: var(--text); }
+.article :not(pre) > code {
+  font-family: var(--mono);
+  font-size: 0.85em;
+  color: var(--text);
+  background: rgba(110, 118, 129, 0.18);
+  padding: 1px 6px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.toc a {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.code {
+  position: relative;
+  margin: 12px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.code .file {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+  padding: 8px 80px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.code pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.code .copy {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.code .copy:hover { color: var(--text); border-color: var(--accent-2); }
+
+.table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+.article table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.article th, .article td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+.article th { background: var(--card); font-family: var(--mono); font-size: 0.78rem; }
+.callout { border-left: 3px solid var(--warn); background: var(--card); border-radius: 0 10px 10px 0; padding: 4px 16px; margin: 16px 0; }
+
+/* ---------- Diagrams ---------- */
+.flow { margin: 12px 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.flow-scroll { overflow-x: auto; }
+.flow svg { display: block; width: 100%; min-width: 680px; height: auto; font-family: var(--mono); }
+.flow .group { fill: none; stroke: var(--border); stroke-dasharray: 6 5; stroke-width: 1.5; }
+.flow .group-label { fill: var(--muted); font-size: 12px; }
+.flow .node rect { fill: var(--bg); stroke: var(--muted); stroke-opacity: 0.55; stroke-width: 1.5; transition: stroke 0.3s, fill 0.3s; }
+.flow .node text { text-anchor: middle; }
+.flow .name { fill: var(--text); font-size: 12.5px; font-weight: 700; }
+.flow .sub { fill: var(--muted); font-size: 10.5px; }
+.flow .node { transition: opacity 0.4s; }
+.flow .node.hide, .flow .edge.hide { opacity: 0; }
+.flow .node.new rect { stroke: var(--accent); stroke-opacity: 1; fill: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.flow .node.old { opacity: 0.4; }
+.flow .node.wait rect { stroke: var(--warn); stroke-opacity: 1; stroke-dasharray: 5 4; fill: color-mix(in srgb, var(--warn) 12%, var(--bg)); }
+.flow .node.bad rect { stroke: #ff6b63; stroke-opacity: 1; fill: color-mix(in srgb, #ff6b63 16%, var(--bg)); }
+.flow .node.active rect { stroke: var(--accent-2); stroke-opacity: 1; stroke-width: 2.5; }
+.flow .edge { stroke: var(--muted); stroke-opacity: 0.22; stroke-width: 1.5; }
+.flow .edge.on { stroke: var(--accent-2); stroke-opacity: 0.9; stroke-width: 2; }
+.flow .tip, .flow .packet { fill: var(--accent-2); }
+.flow-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.flow-bar button {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.flow-bar button:hover { border-color: var(--accent-2); }
+.flow-bar .play { min-width: 96px; }
+.flow-count { font-family: var(--mono); font-size: 0.75rem; color: var(--accent); margin-left: auto; }
+.article .flow-caption { color: var(--text); margin: 12px 0 8px; min-height: 3.3em; }
+.flow summary { cursor: pointer; font-family: var(--mono); font-size: 0.78rem; color: var(--accent-2); }
+.article .flow-steps li { font-size: 0.9rem; }
+.article .flow-steps li.current { color: var(--text); }
+
+@media print { .flow-bar, .code .copy { display: none; } }

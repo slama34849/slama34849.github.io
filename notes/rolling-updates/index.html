@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rolling updates and rollbacks | Surya</title>
+  <meta name="description" content="How a Deployment replaces pods without downtime, and how to undo a bad release.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / rolling-updates</div>
+      <h1>Rolling updates and rollbacks</h1>
+      <p>A Deployment never edits pods in place. It creates a new ReplicaSet for each version and moves replicas across a few at a time, which is why going back is just moving them the other way.</p>
+      <nav class="toc"><a href="#flow">Watch a rollout and a rollback</a><a href="#manifest">The Deployment manifest</a><a href="#commands">Commands</a><a href="#stuck">When a rollout gets stuck</a></nav>
+    </header>
+    <section id="flow">
+      <h2>Watch a rollout and a rollback</h2>
+
+      <p>Three replicas with <code>maxSurge: 1</code> and <code>maxUnavailable: 0</code>: the Deployment adds one new pod, waits until it's Ready, then removes one old pod. Capacity never drops below three.</p>
+<figure class="flow" data-label="Rolling update from v1 to v2, then rollback to v1"><script type="application/json">{"w": 960, "h": 490, "nodes": [{"id": "deploy", "x": 100, "y": 245, "label": "Deployment", "sub": "web · rev 1", "w": 130}, {"id": "rs1", "x": 310, "y": 120, "label": "ReplicaSet v1", "sub": "replicas 3", "w": 140}, {"id": "rs2", "x": 310, "y": 370, "label": "ReplicaSet v2", "sub": "replicas 0", "w": 140, "state": "hide"}, {"id": "a1", "x": 580, "y": 50, "label": "pod v1", "sub": "Ready", "w": 130, "h": 44}, {"id": "a2", "x": 540, "y": 120, "label": "pod v1", "sub": "Ready", "w": 130, "h": 44}, {"id": "a3", "x": 500, "y": 190, "label": "pod v1", "sub": "Ready", "w": 130, "h": 44}, {"id": "b1", "x": 500, "y": 300, "label": "pod v2", "w": 130, "h": 44, "state": "hide"}, {"id": "b2", "x": 540, "y": 370, "label": "pod v2", "w": 130, "h": 44, "state": "hide"}, {"id": "b3", "x": 580, "y": 440, "label": "pod v2", "w": 130, "h": 44, "state": "hide"}, {"id": "svc", "x": 770, "y": 245, "label": "Service", "sub": "Ready pods only", "w": 130}, {"id": "user", "x": 905, "y": 245, "label": "Users", "w": 90}], "steps": [{"text": "Version 1 runs as three Ready pods. The Service spreads traffic across all of them.", "go": [["user", "svc"], ["svc", "a1"], ["svc", "a2"], ["svc", "a3"]]}, {"text": "kubectl set image changes the pod template. The Deployment creates a new ReplicaSet for v2, starting at 0 replicas.", "go": [["deploy", "rs2"]], "set": {"rs2": "new"}, "sub": {"deploy": "web · rev 2"}}, {"text": "maxSurge: 1 lets it run one extra pod. RS v2 creates pod v2. It isn't Ready until its readiness probe passes, so it gets no traffic yet.", "go": [["rs2", "b1"], ["user", "svc"], ["svc", "a1"], ["svc", "a2"], ["svc", "a3"]], "set": {"b1": "wait"}, "sub": {"rs2": "replicas 1", "b1": "starting"}}, {"text": "The new pod is Ready and joins the Service. Now RS v1 scales to 2, and one old pod gets SIGTERM and a grace period to finish its requests.", "go": [["deploy", "rs1"], ["svc", "b1"], ["svc", "a2"], ["svc", "a3"]], "set": {"b1": "new", "a1": "bad"}, "sub": {"b1": "Ready", "a1": "terminating", "rs1": "replicas 2"}}, {"text": "Same again: another v2 pod starts while the old one finishes shutting down.", "go": [["rs2", "b2"], ["svc", "b1"], ["svc", "a2"], ["svc", "a3"]], "set": {"a1": "hide", "b2": "wait"}, "sub": {"rs2": "replicas 2", "b2": "starting"}}, {"text": "The second v2 pod is Ready and the second v1 pod is removed. The third v2 pod starts.", "go": [["rs2", "b3"], ["svc", "b1"], ["svc", "b2"], ["svc", "a3"]], "set": {"b2": "new", "a2": "hide", "b3": "wait"}, "sub": {"b2": "Ready", "rs1": "replicas 1", "rs2": "replicas 3", "b3": "starting"}}, {"text": "Rollout done. All traffic goes to v2. RS v1 is kept at 0 replicas: that's the revision history rollback uses.", "go": [["user", "svc"], ["svc", "b1"], ["svc", "b2"], ["svc", "b3"]], "set": {"b3": "new", "a3": "hide", "rs1": "old"}, "sub": {"b3": "Ready", "rs1": "replicas 0 · kept"}}, {"text": "v2 has a bug: its probes pass but users see errors. kubectl rollout undo copies the v1 template back. RS v1 scales up again; the revision becomes 3.", "go": [["deploy", "rs1"], ["rs1", "a1"]], "set": {"rs1": "new", "a1": "wait"}, "sub": {"deploy": "web · rev 3", "rs1": "replicas 1", "a1": "starting"}}, {"text": "The same surge-and-drain runs in reverse: each new v1 pod becomes Ready before a v2 pod is removed.", "go": [["rs1", "a2"], ["svc", "a1"], ["svc", "b2"], ["svc", "b3"]], "set": {"a1": "new", "b1": "hide", "a2": "wait"}, "sub": {"a1": "Ready", "a2": "starting", "rs1": "replicas 2", "rs2": "replicas 2"}}, {"text": "Back on v1 with no downtime. RS v2 stays at 0 replicas in case you want to roll forward again.", "go": [["user", "svc"], ["svc", "a1"], ["svc", "a2"], ["svc", "a3"]], "set": {"a2": "new", "a3": "new", "b2": "hide", "b3": "hide", "rs2": "old"}, "sub": {"a2": "Ready", "a3": "Ready", "rs1": "replicas 3", "rs2": "replicas 0 · kept"}}]}</script></figure>
+    </section>
+    <section id="manifest">
+      <h2>The Deployment manifest</h2>
+
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  annotations:
+    kubernetes.io/change-cause: &quot;v1: nginx 1.26&quot;   # shows up in rollout history
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5          # old ReplicaSets kept for rollback
+  progressDeadlineSeconds: 300     # mark the rollout failed if stuck for 5 min
+  minReadySeconds: 10              # a pod must stay Ready 10s before it counts
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                  # at most 1 pod above replicas
+      maxUnavailable: 0            # never fewer than replicas Ready
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: web
+          image: nginx:1.26
+          ports:
+            - containerPort: 80
+          readinessProbe:          # gates traffic AND rollout progress
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 10
+          lifecycle:
+            preStop:               # give the load balancer time to stop sending traffic
+              exec: { command: [&quot;sleep&quot;, &quot;10&quot;] }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app: web }
+  ports:
+    - port: 80</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>Setting</th><th>Effect</th></tr></thead><tbody><tr><td><code>maxSurge</code></td><td>How many extra pods may exist during the rollout. Higher is faster but needs spare capacity.</td></tr><tr><td><code>maxUnavailable</code></td><td>How many pods may be missing. <code>0</code> means full capacity the whole time.</td></tr><tr><td><code>readinessProbe</code></td><td>Without it a pod counts as Ready as soon as it starts, so a broken version rolls out completely.</td></tr><tr><td><code>minReadySeconds</code></td><td>Catches pods that pass the probe once and then crash.</td></tr><tr><td><code>progressDeadlineSeconds</code></td><td>Sets <code>Progressing=False</code> so CI can detect a stuck rollout. It doesn't roll back by itself.</td></tr><tr><td><code>strategy.type: Recreate</code></td><td>Kills all old pods first. Causes downtime; use it only when two versions can't run together.</td></tr></tbody></table></div>
+    </section>
+    <section id="commands">
+      <h2>Commands</h2>
+
+      <h3>Roll out a new version</h3>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f deployment.yaml
+
+kubectl set image deployment/web web=nginx:1.27
+kubectl annotate deployment/web kubernetes.io/change-cause=&quot;v2: nginx 1.27&quot; --overwrite
+
+kubectl rollout status deployment/web       # blocks until done or failed
+kubectl get rs -l app=web                   # old RS at 0, new RS at 3
+kubectl get pods -l app=web -w</code></pre></div>
+      <h3>Roll back</h3>
+<div class="code"><div class="file">shell</div><pre><code>kubectl rollout history deployment/web
+kubectl rollout history deployment/web --revision=2   # see that revision&#x27;s template
+
+kubectl rollout undo deployment/web                   # back one revision
+kubectl rollout undo deployment/web --to-revision=1   # back to a specific one
+kubectl rollout status deployment/web</code></pre></div>
+      <h3>Other useful ones</h3>
+<div class="code"><div class="file">shell</div><pre><code>kubectl rollout pause deployment/web     # batch several changes into one rollout
+kubectl set resources deployment/web -c web --limits=cpu=200m
+kubectl rollout resume deployment/web
+
+kubectl rollout restart deployment/web   # new pods, same spec (e.g. to reload a Secret)</code></pre></div>
+    </section>
+    <section id="stuck">
+      <h2>When a rollout gets stuck</h2>
+
+      <p>Try a bad image tag: <code>kubectl set image deployment/web web=nginx:does-not-exist</code>. Thanks to <code>maxUnavailable: 0</code>, one new pod sits in <code>ImagePullBackOff</code> while the three old pods keep serving. Nothing breaks for users.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl rollout status deployment/web
+# error: deployment &quot;web&quot; exceeded its progress deadline
+
+kubectl describe deployment web | grep -A3 Conditions
+kubectl get pods -l app=web                 # one pod in ImagePullBackOff
+
+kubectl rollout undo deployment/web         # fix: go back</code></pre></div>
+      <p class="callout">In GitOps setups (Argo CD, Flux), roll back by reverting the commit instead. A <code>kubectl rollout undo</code> gets overwritten by the next sync. For automatic canary analysis and rollback, look at Argo Rollouts or Flagger.</p>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

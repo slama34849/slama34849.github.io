@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ingress and Gateway API on EKS | Surya</title>
+  <meta name="description" content="Install the AWS Load Balancer Controller, then expose an app through an ALB with Ingress or the Gateway API.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / ingress-gateway-api</div>
+      <h1>Ingress and Gateway API on EKS</h1>
+      <p>Both APIs end up in the same place: the AWS Load Balancer Controller reads your Kubernetes objects and builds an Application Load Balancer that sends traffic straight to pod IPs.</p>
+      <nav class="toc"><a href="#flow">How a request reaches a pod</a><a href="#addons">1. Prerequisites and add-ons</a><a href="#lbc">2. Install the AWS Load Balancer Controller</a><a href="#app">3. A sample app</a><a href="#ingressclass">4. IngressClass and IngressClassParams</a><a href="#ingress">5. Option A: Ingress</a><a href="#gateway">6. Option B: Gateway API</a><a href="#compare">Ingress or Gateway API?</a><a href="#debug">When the ALB doesn&#x27;t appear</a></nav>
+    </header>
+    <section id="flow">
+      <h2>How a request reaches a pod</h2>
+
+      <p>Steps 1 to 5 happen once, when you apply the manifests (the control path). Steps 6 to 8 happen on every request (the data path). The diagram is the same for Ingress and Gateway API; only the object you apply in step 1 changes.</p>
+<figure class="flow" data-label="Request flow through the AWS Load Balancer Controller"><script type="application/json">{"w": 960, "h": 470, "groups": [{"x": 600, "y": 40, "w": 350, "h": 410, "label": "EKS cluster"}, {"x": 200, "y": 250, "w": 380, "h": 170, "label": "AWS, in your VPC (outside the cluster)"}], "nodes": [{"id": "kubectl", "x": 90, "y": 110, "label": "kubectl apply", "sub": "Ingress or Gateway"}, {"id": "client", "x": 90, "y": 340, "label": "Client", "sub": "browser / curl"}, {"id": "api", "x": 690, "y": 110, "label": "API server"}, {"id": "lbc", "x": 870, "y": 110, "label": "LB Controller", "sub": "kube-system", "w": 130}, {"id": "alb", "x": 290, "y": 340, "label": "ALB", "sub": "not created yet", "state": "wait"}, {"id": "tg", "x": 480, "y": 340, "label": "Target group", "sub": "empty", "state": "wait"}, {"id": "svc", "x": 880, "y": 350, "label": "Service", "sub": "endpoints", "w": 110}, {"id": "pod1", "x": 740, "y": 290, "label": "pod", "sub": "10.0.1.23"}, {"id": "pod2", "x": 740, "y": 400, "label": "pod", "sub": "10.0.2.41"}], "steps": [{"text": "You apply an Ingress, or a Gateway plus an HTTPRoute. The API server stores it.", "go": [["kubectl", "api"]]}, {"text": "The AWS Load Balancer Controller watches for these objects and picks up the new one.", "go": [["api", "lbc"]]}, {"text": "The controller reads the backend Service's endpoints to learn the pod IPs.", "go": [["svc", "lbc"]]}, {"text": "It calls the Elastic Load Balancing API: creates the ALB in the public subnets, a listener on port 80/443, and rules for your hosts and paths.", "go": [["lbc", "alb"]], "set": {"alb": "new"}, "sub": {"alb": "internet-facing"}}, {"text": "It creates a target group and registers the pod IPs in it (target-type: ip).", "go": [["lbc", "tg"]], "set": {"tg": "new"}, "sub": {"tg": "2 healthy targets"}}, {"text": "A client resolves the ALB's DNS name (or your Route 53 record pointing at it) and sends an HTTP request.", "go": [["client", "alb"]]}, {"text": "The listener rule matches the host and path and forwards to the target group.", "go": [["alb", "tg"]]}, {"text": "The ALB sends the request straight to a pod IP. With target-type: ip it skips NodePort and kube-proxy.", "go": [["tg", "pod1"], ["tg", "pod2"]]}, {"text": "When pods are replaced or scaled, the endpoints change. The controller sees it and updates the target group, so the ALB always points at live pods.", "go": [["svc", "lbc"], ["lbc", "tg"]]}]}</script></figure>
+    </section>
+    <section id="addons">
+      <h2>1. Prerequisites and add-ons</h2>
+
+      <p>The controller needs IAM permissions to create load balancers. These steps grant them with EKS Pod Identity, so first make sure the Pod Identity Agent add-on is on the cluster.</p>
+<div class="code"><div class="file">shell</div><pre><code>export CLUSTER=surya-eks REGION=us-east-1
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+export VPC_ID=$(aws eks describe-cluster --name $CLUSTER --region $REGION \
+  --query cluster.resourcesVpcConfig.vpcId --output text)
+
+# Pod Identity Agent (skip if it&#x27;s already in your cluster.yaml addons)
+eksctl create addon --cluster $CLUSTER --region $REGION --name eks-pod-identity-agent</code></pre></div>
+      <p>The controller finds subnets by tag. eksctl tags them for you. If you brought your own VPC, add these:</p>
+<div class="table-wrap"><table><thead><tr><th>Subnet</th><th>Tag</th></tr></thead><tbody><tr><td>Public (internet-facing ALB)</td><td><code>kubernetes.io/role/elb = 1</code></td></tr><tr><td>Private (internal ALB)</td><td><code>kubernetes.io/role/internal-elb = 1</code></td></tr></tbody></table></div>
+    </section>
+    <section id="lbc">
+      <h2>2. Install the AWS Load Balancer Controller</h2>
+
+      <p>This follows the EKS user guide for controller v3.6.3. Check the <a href="https://github.com/kubernetes-sigs/aws-load-balancer-controller/releases" target="_blank" rel="noopener">releases page</a> for a newer one.</p>
+<div class="code"><div class="file">shell</div><pre><code># IAM policy the controller needs
+curl -o iam_policy.json \
+  https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-controller/v3.6.3/docs/install/iam_policy.json
+aws iam create-policy \
+  --policy-name AWSLoadBalancerControllerIAMPolicy \
+  --policy-document file://iam_policy.json
+
+# Role + service account + Pod Identity association, in one command
+eksctl create podidentityassociation \
+  --cluster $CLUSTER --region $REGION \
+  --namespace kube-system \
+  --service-account-name aws-load-balancer-controller \
+  --role-name AmazonEKSLoadBalancerControllerRole \
+  --permission-policy-arns arn:aws:iam::$ACCOUNT_ID:policy/AWSLoadBalancerControllerIAMPolicy \
+  --create-service-account
+
+# The controller itself
+helm repo add eks https://aws.github.io/eks-charts
+helm repo update eks
+helm install aws-load-balancer-controller eks/aws-load-balancer-controller \
+  -n kube-system \
+  --set clusterName=$CLUSTER \
+  --set region=$REGION \
+  --set vpcId=$VPC_ID \
+  --set serviceAccount.create=false \
+  --set serviceAccount.name=aws-load-balancer-controller \
+  --version 3.6.3
+
+kubectl get deployment -n kube-system aws-load-balancer-controller   # READY 2/2
+kubectl get ingressclass                                              # &quot;alb&quot;</code></pre></div>
+      <p class="callout">Passing <code>region</code> and <code>vpcId</code> saves the controller from looking them up through instance metadata, which fails on nodes that block IMDS for pods.</p>
+    </section>
+    <section id="app">
+      <h2>3. A sample app</h2>
+<div class="code"><div class="file">app.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: ClusterIP          # with target-type ip, the ALB doesn&#x27;t need a NodePort
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80</code></pre></div>
+    </section>
+    <section id="ingressclass">
+      <h2>4. IngressClass and IngressClassParams</h2>
+
+      <p>An Ingress names a class with <code>ingressClassName</code>. The <code>IngressClass</code> object says which controller handles that class. <code>IngressClassParams</code> is the AWS controller's own CRD: settings that apply to every Ingress of that class.</p>
+      <p>You didn't create either one above because <strong>the Helm chart creates both</strong> when you install the controller. Its defaults are <code>createIngressClassResource: true</code>, <code>ingressClass: alb</code> and <code>ingressClassParams.create: true</code>. The chart's IngressClassParams has an empty spec, so the IngressClass doesn't reference it and it changes nothing.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl get ingressclass
+# NAME   CONTROLLER            PARAMETERS   AGE
+# alb    ingress.k8s.aws/alb   &lt;none&gt;       5m
+
+kubectl get ingressclassparams           # cluster-scoped, made by the chart, empty spec
+kubectl get ingressclass alb -o yaml</code></pre></div>
+      <p>What the chart's IngressClass looks like:</p>
+<div class="code"><div class="file">created by the Helm chart</div><pre><code>apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb
+spec:
+  controller: ingress.k8s.aws/alb</code></pre></div>
+      <p>Make your own class when you want settings enforced for a group of Ingresses, such as one shared internet-facing ALB, rather than repeated as annotations on each one. Settings in IngressClassParams win over the same settings in Ingress annotations, so app teams can't change them.</p>
+<div class="code"><div class="file">ingress-class.yaml</div><pre><code>apiVersion: elbv2.k8s.aws/v1beta1
+kind: IngressClassParams
+metadata:
+  name: alb-public               # cluster-scoped, no namespace
+spec:
+  scheme: internet-facing
+  ipAddressType: ipv4
+  group:
+    name: public-shared          # every Ingress of this class shares one ALB
+  tags:
+    - key: team
+      value: platform
+  # namespaceSelector:           # only Ingresses in matching namespaces may use the class
+  #   matchLabels:
+  #     public-ingress: &quot;true&quot;
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: alb-public
+  # annotations:
+  #   ingressclass.kubernetes.io/is-default-class: &quot;true&quot;   # Ingresses without a class use this one
+spec:
+  controller: ingress.k8s.aws/alb
+  parameters:
+    apiGroup: elbv2.k8s.aws
+    kind: IngressClassParams
+    name: alb-public</code></pre></div>
+      <p>An Ingress using it needs fewer annotations, because scheme and group come from the class:</p>
+<div class="code"><div class="file">in the Ingress</div><pre><code>spec:
+  ingressClassName: alb-public</code></pre></div>
+      <p class="callout">You can also have the chart set this up: <code>--set ingressClassParams.spec.scheme=internet-facing</code> fills in the chart's IngressClassParams and links it to the <code>alb</code> class. To manage the classes yourself instead, install with <code>--set createIngressClassResource=false</code>.</p>
+    </section>
+    <section id="ingress">
+      <h2>5. Option A: Ingress</h2>
+
+      <p>The older, widely used API. This uses the chart's <code>alb</code> class, so AWS-specific settings go in annotations.</p>
+<div class="code"><div class="file">ingress.yaml</div><pre><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    # HTTPS: add an ACM certificate and redirect port 80
+    # alb.ingress.kubernetes.io/listen-ports: &#x27;[{&quot;HTTP&quot;: 80}, {&quot;HTTPS&quot;: 443}]&#x27;
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:111122223333:certificate/abc
+    # alb.ingress.kubernetes.io/ssl-redirect: &quot;443&quot;
+    # Share one ALB between several Ingresses:
+    # alb.ingress.kubernetes.io/group.name: shared
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f app.yaml -f ingress.yaml
+kubectl get ingress web -w          # ADDRESS fills in after 1–2 minutes
+curl http://$(kubectl get ingress web -o jsonpath=&#x27;{.status.loadBalancer.ingress[0].hostname}&#x27;)</code></pre></div>
+    </section>
+    <section id="gateway">
+      <h2>6. Option B: Gateway API</h2>
+
+      <p>The newer API splits the job by role: a platform team owns the <code>GatewayClass</code> and <code>Gateway</code> (the load balancer), app teams own <code>HTTPRoute</code>s. AWS settings move from annotations into typed CRDs that are checked when you apply them.</p>
+<div class="table-wrap"><table><thead><tr><th>Gateway API object</th><th>Becomes on AWS</th></tr></thead><tbody><tr><td><code>GatewayClass</code> (controllerName <code>gateway.k8s.aws/alb</code>)</td><td>Tells the AWS controller to handle these Gateways</td></tr><tr><td><code>Gateway</code></td><td>The ALB and its listeners</td></tr><tr><td><code>HTTPRoute</code></td><td>Listener rules and target groups</td></tr><tr><td><code>LoadBalancerConfiguration</code></td><td>ALB settings: scheme, subnets, certificates</td></tr><tr><td><code>TargetGroupConfiguration</code></td><td>Target type, health checks, stickiness</td></tr></tbody></table></div>
+      <p>Install the standard Gateway API CRDs. The controller's Helm chart already installs the AWS ones, and the controller turns on its Gateway support when it finds the CRDs, so restart it afterwards.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply --server-side=true \
+  -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.0/standard-install.yaml
+
+kubectl rollout restart deployment -n kube-system aws-load-balancer-controller
+kubectl -n kube-system logs deploy/aws-load-balancer-controller | grep gateway.k8s.aws/alb</code></pre></div>
+<div class="code"><div class="file">gateway.yaml</div><pre><code>apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aws-alb
+spec:
+  controllerName: gateway.k8s.aws/alb
+---
+apiVersion: gateway.k8s.aws/v1beta1
+kind: LoadBalancerConfiguration
+metadata:
+  name: web-alb
+  namespace: default
+spec:
+  scheme: internet-facing
+  # listenerConfigurations:
+  #   - protocolPort: HTTPS:443
+  #     defaultCertificate: arn:aws:acm:us-east-1:111122223333:certificate/abc
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: web
+  namespace: default
+spec:
+  gatewayClassName: aws-alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: web-alb
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.k8s.aws/v1beta1
+kind: TargetGroupConfiguration
+metadata:
+  name: web-tg
+  namespace: default
+spec:
+  targetReference:
+    name: web                  # the Service
+  defaultConfiguration:
+    targetType: ip
+    healthCheckConfig:
+      healthCheckPath: /
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: default
+spec:
+  parentRefs:
+    - name: web
+      sectionName: http
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - name: web
+          port: 80</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f app.yaml -f gateway.yaml
+kubectl get gateway web -w           # PROGRAMMED True, ADDRESS = ALB DNS name
+kubectl describe httproute web       # Accepted / ResolvedRefs conditions
+curl http://$(kubectl get gateway web -o jsonpath=&#x27;{.status.addresses[0].value}&#x27;)</code></pre></div>
+      <p class="callout">Use an NLB instead by switching to <code>TCPRoute</code>, <code>UDPRoute</code> or <code>TLSRoute</code> on a Gateway with layer-4 listeners. One Gateway can't mix layer-4 and layer-7 routes.</p>
+    </section>
+    <section id="compare">
+      <h2>Ingress or Gateway API?</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Ingress</th><th>Gateway API</th></tr></thead><tbody><tr><td>Settings</td><td>Annotations (strings, no validation)</td><td>Typed CRDs, checked when you apply them</td></tr><tr><td>Ownership</td><td>One object does everything</td><td>Platform team owns Gateway, app teams own Routes</td></tr><tr><td>Protocols</td><td>HTTP/HTTPS (ALB)</td><td>HTTP, gRPC (ALB) and TCP, UDP, TLS (NLB)</td></tr><tr><td>Traffic splitting</td><td>Weighted actions via annotations</td><td>Built-in <code>weight</code> on backendRefs</td></tr><tr><td>Cross-namespace</td><td>Ingress groups</td><td>Routes in other namespaces attach via <code>allowedRoutes</code></td></tr></tbody></table></div>
+    </section>
+    <section id="debug">
+      <h2>When the ALB doesn&#x27;t appear</h2>
+<div class="code"><div class="file">shell</div><pre><code>kubectl describe ingress web                  # Events show controller errors
+kubectl -n kube-system logs deploy/aws-load-balancer-controller --tail=50
+# Common causes:
+#  - subnets missing the kubernetes.io/role/elb tag
+#  - the Pod Identity association is missing, so AccessDenied in the logs
+#  - ingressClassName left out, so no controller picks the object up
+#  - Service name or port wrong, so the target group stays empty / 503</code></pre></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

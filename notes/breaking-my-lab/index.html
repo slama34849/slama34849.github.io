@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What breaking my Kubernetes lab taught me | Surya</title>
+  <meta name="description" content="Eight failure drills for an EKS lab: what to break, what should happen, what to watch, and how to recover.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / breaking-my-lab</div>
+      <h1>What breaking my Kubernetes lab taught me</h1>
+      <p>Eight things I break on purpose in my EKS lab. For each one: how to break it, what should happen, what to watch, and how to recover. Several of them don't behave the way you'd first guess, and those are noted.</p>
+      <nav class="toc"><a href="#drills">The drills</a><a href="#setup">Before you start</a><a href="#node">1. Kill a node</a><a href="#zone">2. Lose a zone</a><a href="#release">3. Bad release</a><a href="#liveness">4. Liveness mistake</a><a href="#drain">5. Node drain blocked</a><a href="#ip">6. Pod IP exhaustion</a><a href="#iam">7. IAM broken</a><a href="#cpu">8. CPU spike</a><a href="#lessons">What the drills have in common</a></nav>
+    </header>
+    <section id="drills">
+      <h2>The drills</h2>
+<div class="table-wrap"><table><thead><tr><th>Drill</th><th>How to break it</th><th>What actually happens</th></tr></thead><tbody><tr><td><a href="#node">Kill a node</a></td><td>Terminate an EC2 worker</td><td>NotReady in about 40–50s; the Node is deleted once EC2 reports the instance gone, pods are recreated elsewhere, the ASG replaces the node. A PDB doesn't help: a crash isn't an eviction.</td></tr><tr><td><a href="#zone">Lose a zone</a></td><td>Cordon and drain every node in one AZ</td><td>PDB paces the drain, ALB targets move. With hard zone spread and default settings, evicted pods stay <strong>Pending</strong>.</td></tr><tr><td><a href="#release">Bad release</a></td><td>Deploy an image that crash-loops, or one that passes probes but returns 500s</td><td>Crash-loop: rollout stalls at <code>maxUnavailable: 0</code>. 500s: rollout <strong>completes</strong>, because probes pass. <code>rollout undo</code> fixes both.</td></tr><tr><td><a href="#liveness">Liveness mistake</a></td><td>Make liveness depend on the database, then stop the database</td><td>Every pod restarts at once and goes into CrashLoopBackOff, though the app itself was fine.</td></tr><tr><td><a href="#drain">Node drain blocked</a></td><td>Single replica plus a <code>minAvailable: 1</code> PDB, then upgrade the node group</td><td>Drain retries forever; the managed node group upgrade fails with <code>PodEvictionFailure</code> after 15 minutes.</td></tr><tr><td><a href="#ip">Pod IP exhaustion</a></td><td>Scale past the node's max pods</td><td>Default AMIs cap max pods at the IP limit, so you get Pending <code>Too many pods</code>. The IP error appears only when max-pods is set above it, or the subnet runs out.</td></tr><tr><td><a href="#iam">IAM broken</a></td><td>Delete the Pod Identity association</td><td>Running pods keep working for a while. New pods fall back to the node role: <code>AccessDenied</code>, and secret mounts fail.</td></tr><tr><td><a href="#cpu">CPU spike</a></td><td>Load test</td><td>HPA scales out, extra pods go Pending, Cluster Autoscaler adds a node a couple of minutes later.</td></tr></tbody></table></div>
+    </section>
+    <section id="setup">
+      <h2>Before you start</h2>
+
+      <p>The drills assume a cluster like the one in <a href="../provision-cluster/">provisioning</a> with nodes in three zones, plus Metrics Server, Cluster Autoscaler and the Load Balancer Controller. This is the app most drills break: 6 replicas spread across zones, probes, a PDB and an ALB.</p>
+<div class="code"><div class="file">baseline.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 6
+  progressDeadlineSeconds: 120
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: { app: web }
+          matchLabelKeys: [&quot;pod-template-hash&quot;]
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }
+          resources:
+            requests: { cpu: 200m, memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app: web }
+  ports:
+    - port: 80
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: web }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: web, port: { number: 80 } }</code></pre></div>
+      <p>Keep these running in separate terminals during every drill. The curl loop is your "user": any line that isn't 200 is an outage someone would have seen.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl get nodes -L topology.kubernetes.io/zone -w
+kubectl get pods -l app=web -o wide -w
+kubectl get events -A -w --field-selector type=Warning
+
+ALB=$(kubectl get ingress web -o jsonpath=&#x27;{.status.loadBalancer.ingress[0].hostname}&#x27;)
+while true; do echo &quot;$(date +%T) $(curl -s -o /dev/null -w &#x27;%{http_code}&#x27; --max-time 2 http://$ALB)&quot;; sleep 1; done</code></pre></div>
+    </section>
+    <section id="node">
+      <h2>1. Kill a node</h2>
+
+<figure class="flow" data-label="What happens when a worker node dies"><script type="application/json">{"w": 960, "h": 380, "nodes": [{"id": "you", "x": 80, "y": 80, "label": "You", "sub": "terminate-instances", "w": 140}, {"id": "ec2", "x": 280, "y": 80, "label": "EC2 API", "w": 130}, {"id": "cp", "x": 520, "y": 80, "label": "Control plane", "sub": "node lifecycle", "w": 170}, {"id": "asg", "x": 790, "y": 80, "label": "Node group ASG", "sub": "desired 3", "w": 160}, {"id": "n1", "x": 240, "y": 300, "label": "node-1", "sub": "web-1 · web-3", "w": 170}, {"id": "n2", "x": 520, "y": 300, "label": "node-2", "sub": "web-2 · web-4", "w": 170}, {"id": "n3", "x": 790, "y": 300, "label": "node-3", "w": 170, "state": "hide"}], "steps": [{"text": "Healthy cluster. Each kubelet renews its node Lease every 10 seconds; that's how the control plane knows the node is alive.", "go": [["n1", "cp"], ["n2", "cp"]]}, {"text": "You terminate node-2's EC2 instance. Its heartbeats stop.", "go": [["you", "ec2"], ["ec2", "n2"]], "set": {"n2": "bad"}, "sub": {"n2": "instance terminated"}}, {"text": "After about 40–50 seconds without a heartbeat, node-2 is marked NotReady and tainted unreachable:NoExecute. Its pods go NotReady and leave Service endpoints, so traffic only reaches node-1.", "focus": ["cp", "n2"], "sub": {"cp": "node-2 NotReady"}, "go": [["n1", "cp"]]}, {"text": "The cloud controller asks EC2 about node-2, learns the instance is gone, and deletes the Node object. The pods bound to it are deleted too.", "go": [["cp", "ec2"], ["ec2", "cp"]], "set": {"n2": "old"}, "sub": {"n2": "Node deleted"}}, {"text": "The ReplicaSet creates replacements and the scheduler places them where capacity and spread rules allow, or leaves them Pending.", "go": [["cp", "n1"]], "sub": {"n1": "4 web pods", "cp": "replacing pods"}}, {"text": "The managed node group's Auto Scaling group sees it's below desired capacity and launches a new instance.", "go": [["asg", "n3"]], "set": {"n3": "wait"}, "sub": {"n3": "joining", "asg": "launching 1"}}, {"text": "node-3 joins and is Ready. Pending pods land on it. Pods already on node-1 stay there; nothing rebalances them.", "go": [["n3", "cp"]], "set": {"n3": "new"}, "sub": {"n3": "Ready", "asg": "desired 3"}}, {"text": "Variant: stop the kubelet instead, so the instance stays alive. The Node isn't deleted, so its pods are only evicted after the default 300-second toleration for unreachable: about 5 minutes of reduced capacity.", "focus": ["n2"], "set": {"n2": "wait"}, "sub": {"n2": "unreachable · 300s"}}]}</script></figure>
+<div class="code"><div class="file">shell</div><pre><code>NODE=$(kubectl get pods -l app=web -o jsonpath=&#x27;{.items[0].spec.nodeName}&#x27;)
+INSTANCE=$(kubectl get node $NODE -o jsonpath=&#x27;{.spec.providerID}&#x27; | cut -d/ -f5)
+aws ec2 terminate-instances --instance-ids $INSTANCE --region us-east-1
+
+# Variant: keep the instance, stop the kubelet (needs the SSM agent on the node)
+aws ssm send-command --instance-ids $INSTANCE --document-name AWS-RunShellScript \
+  --parameters &#x27;commands=[&quot;sudo systemctl stop kubelet&quot;]&#x27; --region us-east-1</code></pre></div>
+      <p><strong>Watch:</strong> how long until the node shows NotReady, how long until pods are recreated, whether the curl loop drops anything, and whether anything alerted. <strong>Recover:</strong> the ASG does it. For the kubelet variant, start the kubelet again or terminate the instance.</p>
+      <p class="callout">Lowering <code>tolerationSeconds</code> for <code>node.kubernetes.io/unreachable</code> in the pod spec shortens the 5-minute wait. See <a href="../scheduling/#taints">taints and tolerations</a>.</p>
+    </section>
+    <section id="zone">
+      <h2>2. Lose a zone</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>kubectl get nodes -l topology.kubernetes.io/zone=us-east-1a
+kubectl cordon -l topology.kubernetes.io/zone=us-east-1a
+kubectl drain -l topology.kubernetes.io/zone=us-east-1a --ignore-daemonsets --delete-emptydir-data</code></pre></div>
+      <p><strong>Expect:</strong> the PDB (<code>maxUnavailable: 1</code>) makes the drain evict one pod at a time, and each evicted pod's IP is deregistered from the ALB target group. Then the surprise: the evicted pods stay <strong>Pending</strong>.</p>
+      <p><strong>Why:</strong> a cordoned node is tainted <code>node.kubernetes.io/unschedulable</code>, but topology spread ignores taints by default (<code>nodeTaintsPolicy: Ignore</code>). So zone a still counts, with 0 pods, and putting a third pod in zone b or c would make skew 3 − 0 = 3, more than <code>maxSkew: 1</code>. The two remaining zones keep serving 4 of 6 replicas, but nothing replaces the other two.</p>
+<div class="code"><div class="file">pod spec</div><pre><code># Fix: stop counting zones the pod can&#x27;t be scheduled into
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor        # cordoned / tainted nodes don&#x27;t count as a domain
+    labelSelector:
+      matchLabels: { app: web }</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code># Recover
+kubectl uncordon -l topology.kubernetes.io/zone=us-east-1a
+kubectl rollout restart deployment/web      # pods don&#x27;t move back to zone a on their own</code></pre></div>
+      <p class="callout">Cordoning simulates a planned zone evacuation, not a real outage: the nodes are still up and the ALB still has a zone-a subnet. For something closer to the real thing, look at Amazon Application Recovery Controller zonal shift (which supports EKS) or AWS Fault Injection Service.</p>
+    </section>
+    <section id="release">
+      <h2>3. Bad release</h2>
+
+      <h3>a) The new version crash-loops</h3>
+<div class="code"><div class="file">shell</div><pre><code>kubectl set image deployment/web web=nginx:does-not-exist     # or any image that exits on start
+kubectl rollout status deployment/web
+# error: deployment &quot;web&quot; exceeded its progress deadline
+kubectl get pods -l app=web       # 1 pod ImagePullBackOff, 6 old pods still Running</code></pre></div>
+      <p><strong>Expect:</strong> with <code>maxUnavailable: 0</code> only one new pod is ever tried, it never becomes Ready, and the old six keep serving. The curl loop stays green. After <code>progressDeadlineSeconds</code> the Deployment reports <code>Progressing=False</code>, but it doesn't roll back by itself.</p>
+      <h3>b) The new version passes probes but returns 500s</h3>
+      <p>This is the dangerous one. The probe checks <code>/healthz</code>, users hit <code>/</code>:</p>
+<div class="code"><div class="file">broken-release.yaml</div><pre><code>apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-broken
+data:
+  default.conf: |
+    server {
+      listen 80;
+      location /healthz { return 200 &quot;ok\n&quot;; }
+      location /        { return 500 &quot;broken release\n&quot;; }
+    }</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f broken-release.yaml
+kubectl patch deployment web --type=json -p=&#x27;[
+  {&quot;op&quot;:&quot;add&quot;,&quot;path&quot;:&quot;/spec/template/spec/volumes&quot;,&quot;value&quot;:[{&quot;name&quot;:&quot;conf&quot;,&quot;configMap&quot;:{&quot;name&quot;:&quot;web-broken&quot;}}]},
+  {&quot;op&quot;:&quot;add&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/volumeMounts&quot;,&quot;value&quot;:[{&quot;name&quot;:&quot;conf&quot;,&quot;mountPath&quot;:&quot;/etc/nginx/conf.d&quot;}]},
+  {&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/readinessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/healthz&quot;},
+  {&quot;op&quot;:&quot;replace&quot;,&quot;path&quot;:&quot;/spec/template/spec/containers/0/livenessProbe/httpGet/path&quot;,&quot;value&quot;:&quot;/healthz&quot;}
+]&#x27;
+kubectl rollout status deployment/web    # completes successfully</code></pre></div>
+      <p><strong>Expect:</strong> the rollout <strong>completes</strong>, and the curl loop turns into a stream of 500s. Kubernetes did exactly what it was told. Only something watching error rates (ALB <code>HTTPCode_Target_5XX_Count</code> in CloudWatch, or your app metrics) notices.</p>
+<div class="code"><div class="file">shell</div><pre><code># Recover (both cases)
+kubectl rollout undo deployment/web
+kubectl rollout status deployment/web</code></pre></div>
+      <p class="callout">The lesson: probes catch broken pods, not broken releases. Catching a bad release needs an alert on error rate, or a canary tool like Argo Rollouts that checks metrics and rolls back on its own. See <a href="../rolling-updates/">rolling updates</a>.</p>
+    </section>
+    <section id="liveness">
+      <h2>4. Liveness mistake</h2>
+
+<div class="code"><div class="file">liveness-mistake.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: db }
+  template:
+    metadata:
+      labels: { app: db }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - { name: POSTGRES_PASSWORD, value: lab-only }
+          ports:
+            - containerPort: 5432
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: { app: db }
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      containers:
+        - name: api
+          image: postgres:16             # only for its pg_isready tool
+          command: [&quot;sleep&quot;, &quot;infinity&quot;]
+          livenessProbe:                 # THE MISTAKE: liveness checks a dependency
+            exec:
+              command: [&quot;pg_isready&quot;, &quot;-h&quot;, &quot;db&quot;, &quot;-t&quot;, &quot;2&quot;]
+            periodSeconds: 10
+            failureThreshold: 3</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f liveness-mistake.yaml
+kubectl get pods -l app=api -w              # wait until all 3 are Running
+
+kubectl scale deployment db --replicas=0    # &quot;the database has an outage&quot;</code></pre></div>
+      <p><strong>Expect:</strong> about 30 seconds later all three <code>api</code> pods restart together, then go into CrashLoopBackOff with growing delays. The pods were healthy; restarting them couldn't fix the database. In a real app, every restart also opens fresh connections, piling load onto a database that's trying to recover.</p>
+<div class="code"><div class="file">shell</div><pre><code># Recover
+kubectl scale deployment db --replicas=1
+# Fix: move the dependency check to readinessProbe, keep liveness for the process itself
+kubectl delete -f liveness-mistake.yaml</code></pre></div>
+      <p class="callout">With the check in a readiness probe instead, the pods would just go NotReady during the outage and come back when the database does, with no restarts. See <a href="../probes/">probes</a>.</p>
+    </section>
+    <section id="drain">
+      <h2>5. Node drain blocked</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>kubectl create deployment solo --image=nginx:1.27 --replicas=1
+kubectl create poddisruptionbudget solo --selector=app=solo --min-available=1
+kubectl get pdb solo                 # ALLOWED DISRUPTIONS 0
+
+NODE=$(kubectl get pod -l app=solo -o jsonpath=&#x27;{.items[0].spec.nodeName}&#x27;)
+kubectl drain $NODE --ignore-daemonsets --delete-emptydir-data
+# error when evicting pods/&quot;solo-...&quot;: Cannot evict pod as it would violate the pod&#x27;s disruption budget.
+# (retries every 5s until you Ctrl-C)
+kubectl uncordon $NODE</code></pre></div>
+      <p>Now the same thing through a managed node group upgrade:</p>
+<div class="code"><div class="file">shell</div><pre><code>aws eks update-nodegroup-version --cluster-name surya-eks --region us-east-1 \
+  --nodegroup-name surya-eks-ng-public1
+aws eks describe-update --cluster-name surya-eks --region us-east-1 \
+  --nodegroup-name surya-eks-ng-public1 --update-id &lt;id&gt;
+# after ~15 min: status Failed, error PodEvictionFailure</code></pre></div>
+      <p><strong>Recover:</strong> run 2 replicas (then one can move), use <code>maxUnavailable: 1</code> instead of <code>minAvailable: 1</code> for small apps, or as a last resort add <code>--force</code> to the upgrade, which ignores PDBs. See <a href="../lifecycle-pdb/">lifecycle hooks and PDBs</a>.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl delete deployment solo &amp;&amp; kubectl delete pdb solo</code></pre></div>
+    </section>
+    <section id="ip">
+      <h2>6. Pod IP exhaustion</h2>
+
+      <p>With the VPC CNI each pod takes a real IP from the node's ENIs, so an instance type can only hold so many pods. A t3.medium has 3 ENIs with 6 IPs each: 3 × (6 − 1) + 2 = <strong>17 pods</strong>, including the DaemonSets.</p>
+<div class="code"><div class="file">shell</div><pre><code>NODE=$(kubectl get nodes -o jsonpath=&#x27;{.items[0].metadata.name}&#x27;)
+kubectl get node $NODE -o jsonpath=&#x27;{.status.allocatable.pods}{&quot;\n&quot;}&#x27;      # 17
+kubectl get pods -A --field-selector spec.nodeName=$NODE --no-headers | wc -l
+
+kubectl create deployment filler --image=registry.k8s.io/pause:3.10 --replicas=1
+kubectl patch deployment filler -p &quot;{\&quot;spec\&quot;:{\&quot;template\&quot;:{\&quot;spec\&quot;:{\&quot;nodeSelector\&quot;:{\&quot;kubernetes.io/hostname\&quot;:\&quot;$NODE\&quot;}}}}}&quot;
+kubectl scale deployment filler --replicas=25
+kubectl get pods -l app=filler | grep -c Pending
+kubectl describe pod &lt;pending-pod&gt; | grep -A3 Events     # 0/3 nodes are available: ... Too many pods</code></pre></div>
+      <p><strong>Expect:</strong> Pending with <code>Too many pods</code>, not an IP error. The EKS AMI sets the kubelet's max-pods to the IP limit, so the scheduler stops first. Without the nodeSelector, Cluster Autoscaler would add nodes instead. You see <code>failed to assign an IP address to container</code> in <code>ContainerCreating</code> only if max-pods is raised above what the ENIs can hold, or if the subnet itself runs out of free IPs.</p>
+<div class="code"><div class="file">shell</div><pre><code># Recover
+kubectl delete deployment filler
+
+# Fixes for real clusters: prefix delegation (Nitro instances, about 110 pods per node), bigger instances, bigger subnets
+kubectl set env daemonset aws-node -n kube-system ENABLE_PREFIX_DELEGATION=true
+aws ec2 describe-subnets --filters Name=tag:alpha.eksctl.io/cluster-name,Values=surya-eks \
+  --query &#x27;Subnets[].[SubnetId,AvailabilityZone,AvailableIpAddressCount]&#x27; --output table</code></pre></div>
+    </section>
+    <section id="iam">
+      <h2>7. IAM broken</h2>
+
+      <p>Uses the <code>web</code> service account and secret from <a href="../secrets-ascp/">secrets with ASCP</a>, which reads a Secrets Manager secret through Pod Identity.</p>
+<div class="code"><div class="file">shell</div><pre><code>aws eks list-pod-identity-associations --cluster-name surya-eks --region us-east-1 \
+  --namespace default --service-account web
+aws eks delete-pod-identity-association --cluster-name surya-eks --region us-east-1 \
+  --association-id &lt;a-...&gt;
+
+kubectl get pods -l app=web                  # still Running
+kubectl rollout restart deployment/web       # now new pods need credentials
+kubectl describe pod &lt;new-pod&gt; | grep -A5 Events
+# FailedMount ... AccessDeniedException ... assumed-role/eksctl-surya-eks-nodegroup-...-NodeInstanceRole</code></pre></div>
+      <p><strong>Expect:</strong> running pods are unaffected at first: the secret is already mounted and their credentials last until they expire. New pods get no Pod Identity variables, because the webhook finds no association, so the ASCP and the SDK fall back to the <strong>node role</strong>. That role can't read the secret, so the mount fails and the pod is stuck in <code>ContainerCreating</code>. The rolling update waits for the new pod to be Ready, so the old pods keep serving and users see nothing yet.</p>
+<div class="code"><div class="file">shell</div><pre><code># Recover
+eksctl create podidentityassociation --cluster surya-eks --region us-east-1 \
+  --namespace default --service-account-name web \
+  --role-arn arn:aws:iam::$ACCOUNT_ID:role/web-secrets-role     # the role still exists; reuse it
+kubectl rollout restart deployment/web</code></pre></div>
+      <p class="callout">An error naming the <code>NodeInstanceRole</code> almost always means the pod didn't get its own identity. Check the association and restart the pod. See <a href="../pod-identity-irsa/">Pod Identity and IRSA</a>.</p>
+    </section>
+    <section id="cpu">
+      <h2>8. CPU spike</h2>
+
+      <p>Uses the <code>hpa-demo</code> app and the Cluster Autoscaler setup from <a href="../autoscaling/">autoscaling</a>.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f hpa.yaml
+kubectl get hpa hpa-demo -w
+
+# Several load generators, so the HPA wants more pods than the nodes can hold
+for i in 1 2 3 4; do
+  kubectl run load-$i --image=busybox:1.36 --restart=Never -- \
+    /bin/sh -c &quot;while true; do wget -q -O- http://hpa-demo; done&quot;
+done
+
+kubectl get pods -l app=hpa-demo | grep -c Pending
+kubectl -n kube-system logs deploy/cluster-autoscaler-aws-cluster-autoscaler -f | grep -i scale</code></pre></div>
+      <p><strong>Expect:</strong> HPA raises replicas within about 30 seconds. Some new pods go Pending, Cluster Autoscaler raises the node group's desired count, and the new node is Ready a minute or two later. <strong>Measure:</strong> time from the spike to all pods Ready. That gap is what a real traffic spike would feel.</p>
+<div class="code"><div class="file">shell</div><pre><code># Recover
+kubectl delete pod load-1 load-2 load-3 load-4
+# HPA scales down after its 5-minute window; Cluster Autoscaler removes the extra node about 10 minutes later</code></pre></div>
+    </section>
+    <section id="lessons">
+      <h2>What the drills have in common</h2>
+<div class="table-wrap"><table><thead><tr><th>Lesson</th><th>From</th></tr></thead><tbody><tr><td>Kubernetes recovers the pods; you have to make sure someone notices. Watch the curl loop, then ask: did any alert fire?</td><td>Every drill</td></tr><tr><td>Probes only see pods. Broken releases and dependency outages need metric-based alerts.</td><td>Bad release, liveness mistake</td></tr><tr><td>Defaults hide waits: 40–50s to NotReady, 300s for unreachable pods, 15 minutes for a blocked upgrade.</td><td>Kill a node, node drain blocked</td></tr><tr><td>Safety settings can block recovery: hard spread and strict PDBs both turn a failure into Pending pods.</td><td>Lose a zone, node drain blocked</td></tr><tr><td>An error naming the node role means the pod has no identity of its own.</td><td>IAM broken</td></tr><tr><td>Capacity runs out in more than CPU: pod IPs and subnets are limits too.</td><td>Pod IP exhaustion, CPU spike</td></tr></tbody></table></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

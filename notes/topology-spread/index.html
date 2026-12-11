@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Topology spread constraints | Surya</title>
+  <meta name="description" content="Spread replicas evenly across zones and nodes with topologySpreadConstraints: maxSkew, whenUnsatisfiable, minDomains, rollouts and EKS specifics.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / topology-spread</div>
+      <h1>Topology spread constraints</h1>
+      <p>Running 3 replicas doesn't help if all 3 land in the same availability zone. Topology spread constraints tell the scheduler how uneven the spread may get, measured as <strong>skew</strong>: the gap between the busiest zone (or node) and the emptiest one.</p>
+      <nav class="toc"><a href="#flow">Spread across zones</a><a href="#both">Zone and node together</a><a href="#fields">The fields</a><a href="#manifest">A good default for web services</a><a href="#rollouts">Rolling updates and matchLabelKeys</a><a href="#min">minDomains, explained</a><a href="#eks">On EKS</a><a href="#vs">Spread or anti-affinity?</a></nav>
+    </header>
+    <section id="flow">
+      <h2>Spread across zones</h2>
+<figure class="flow" data-label="Topology spread with maxSkew 1 across three zones"><script type="application/json">{"w": 960, "h": 460, "groups": [{"x": 310, "y": 140, "w": 180, "h": 300, "label": "us-east-1a"}, {"x": 530, "y": 140, "w": 180, "h": 300, "label": "us-east-1b"}, {"x": 750, "y": 140, "w": 180, "h": 300, "label": "us-east-1c"}], "nodes": [{"id": "new", "x": 140, "y": 60, "label": "new replica", "sub": "replica 1", "w": 150}, {"id": "sched", "x": 620, "y": 60, "label": "kube-scheduler", "sub": "maxSkew 1 · zone", "w": 170}, {"id": "zA", "x": 400, "y": 190, "label": "zone a", "sub": "0 pods", "w": 160}, {"id": "zB", "x": 620, "y": 190, "label": "zone b", "sub": "0 pods", "w": 160}, {"id": "zC", "x": 840, "y": 190, "label": "zone c", "sub": "0 pods", "w": 160}, {"id": "a1", "x": 400, "y": 270, "label": "web · zone a", "w": 150, "h": 44, "state": "hide"}, {"id": "a2", "x": 400, "y": 330, "label": "web · zone a", "w": 150, "h": 44, "state": "hide"}, {"id": "a3", "x": 400, "y": 390, "label": "web · zone a", "w": 150, "h": 44, "state": "hide"}, {"id": "b1", "x": 620, "y": 270, "label": "web · zone b", "w": 150, "h": 44, "state": "hide"}, {"id": "b2", "x": 620, "y": 330, "label": "web · zone b", "w": 150, "h": 44, "state": "hide"}, {"id": "b3", "x": 620, "y": 390, "label": "web · zone b", "w": 150, "h": 44, "state": "hide"}, {"id": "c1", "x": 840, "y": 270, "label": "web · zone c", "w": 150, "h": 44, "state": "hide"}, {"id": "c2", "x": 840, "y": 330, "label": "web · zone c", "w": 150, "h": 44, "state": "hide"}, {"id": "c3", "x": 840, "y": 390, "label": "web · zone c", "w": 150, "h": 44, "state": "hide"}], "steps": [{"text": "A Deployment with 6 replicas and maxSkew: 1 on topology.kubernetes.io/zone. For replica 1 every zone has 0 pods, so any choice gives skew 1. It goes to zone a.", "go": [["new", "sched"], ["sched", "zA"]], "set": {"a1": "new", "zA": "new"}, "sub": {"zA": "1 pod"}}, {"text": "Replica 2: putting it in zone a would make 2 vs. 0 = skew 2, more than maxSkew. Zones b and c give skew 1, so it goes to b.", "go": [["new", "sched"], ["sched", "zB"]], "set": {"zA": "bad", "zB": "new", "b1": "new"}, "sub": {"new": "replica 2", "zA": "1 pod · would be skew 2", "zB": "1 pod"}}, {"text": "Replica 3: zones a and b would both reach skew 2, so only zone c is allowed. Now it's 1-1-1.", "go": [["new", "sched"], ["sched", "zC"]], "set": {"zA": "", "zB": "bad", "zC": "new", "c1": "new"}, "sub": {"new": "replica 3", "zA": "1 pod", "zB": "1 pod · would be skew 2", "zC": "1 pod"}}, {"text": "Replicas 4 to 6 follow the same rule and fill one zone each: 2-2-2. Losing any one zone now leaves 4 of 6 replicas running.", "go": [["sched", "zA"], ["sched", "zB"], ["sched", "zC"]], "set": {"zA": "new", "zB": "new", "a2": "new", "b2": "new", "c2": "new"}, "sub": {"new": "replicas 4–6", "zA": "2 pods", "zB": "2 pods", "zC": "2 pods"}}, {"text": "Scale to 7. Every zone gives skew 1, so all are allowed and normal scoring picks one: 3-2-2.", "go": [["new", "sched"], ["sched", "zA"]], "set": {"a3": "new"}, "sub": {"new": "replica 7", "zA": "3 pods"}}, {"text": "Zone c's nodes are full. Replica 8: zone a would make 4 vs. 2 = skew 2, not allowed. Zone b gives skew 1, so it goes there: 3-3-2.", "go": [["new", "sched"], ["sched", "zB"]], "set": {"zC": "wait", "b3": "new"}, "sub": {"new": "replica 8", "zB": "3 pods", "zC": "2 pods · nodes full"}}, {"text": "Replica 9: zones a and b would both reach skew 2, and zone c has no room. With whenUnsatisfiable: DoNotSchedule the pod stays Pending rather than break the spread.", "go": [["new", "sched"]], "set": {"new": "wait", "zA": "bad", "zB": "bad"}, "sub": {"new": "replica 9 · Pending", "zA": "3 pods · would be skew 2", "zB": "3 pods · would be skew 2"}}, {"text": "Karpenter, or Cluster Autoscaler with one node group per zone, adds a node in zone c. The pending pod lands there: 3-3-3.", "go": [["sched", "zC"]], "set": {"new": "new", "zA": "new", "zB": "new", "zC": "new", "c3": "new"}, "sub": {"new": "replica 9 · Running", "zA": "3 pods", "zB": "3 pods", "zC": "3 pods · new node"}}, {"text": "With ScheduleAnyway instead, replica 9 would have started straight away in zone a or b, accepting skew 2: availability now over balance.", "focus": ["zA", "zB", "zC"]}, {"text": "The rule is only checked when a pod is scheduled. Scale-downs, node failures or a zone outage can leave the spread uneven, and nothing moves running pods back. The descheduler can evict pods that break the constraint so they get rescheduled.", "focus": ["zA", "zB", "zC"], "set": {"zA": "old", "zB": "old", "zC": "old"}}]}</script></figure>
+    </section>
+    <section id="both">
+      <h2>Zone and node together</h2>
+
+      <p>Most apps use two constraints: a <strong>hard</strong> one across zones and a <strong>soft</strong> one across nodes (the manifest below). The zone rule decides which zones are allowed; the node rule then prefers the emptiest node inside them. This diagram has two nodes per zone.</p>
+<figure class="flow" data-label="Topology spread across zones and nodes"><script type="application/json">{"w": 960, "h": 470, "groups": [{"x": 310, "y": 140, "w": 180, "h": 310, "label": "us-east-1a"}, {"x": 530, "y": 140, "w": 180, "h": 310, "label": "us-east-1b"}, {"x": 750, "y": 140, "w": 180, "h": 310, "label": "us-east-1c"}], "nodes": [{"id": "new", "x": 140, "y": 60, "label": "new replica", "sub": "replica 1", "w": 150}, {"id": "sched", "x": 620, "y": 60, "label": "kube-scheduler", "sub": "zone: hard · node: soft", "w": 190}, {"id": "zA", "x": 400, "y": 190, "label": "zone a", "sub": "0 pods", "w": 160, "h": 44}, {"id": "zB", "x": 620, "y": 190, "label": "zone b", "sub": "0 pods", "w": 160, "h": 44}, {"id": "zC", "x": 840, "y": 190, "label": "zone c", "sub": "0 pods", "w": 160, "h": 44}, {"id": "a1", "x": 400, "y": 290, "label": "node-a1", "sub": "0 pods", "w": 160}, {"id": "a2", "x": 400, "y": 390, "label": "node-a2", "sub": "0 pods", "w": 160}, {"id": "b1", "x": 620, "y": 290, "label": "node-b1", "sub": "0 pods", "w": 160}, {"id": "b2", "x": 620, "y": 390, "label": "node-b2", "sub": "0 pods", "w": 160}, {"id": "c1", "x": 840, "y": 290, "label": "node-c1", "sub": "0 pods", "w": 160}, {"id": "c2", "x": 840, "y": 390, "label": "node-c2", "sub": "0 pods", "w": 160}], "steps": [{"text": "Two constraints: zones with maxSkew 1 and DoNotSchedule, nodes with maxSkew 1 and ScheduleAnyway. Replica 1 can go anywhere and lands on node-a1.", "go": [["new", "sched"], ["sched", "zA"]], "set": {"zA": "new", "a1": "new"}, "sub": {"zA": "1 pod", "a1": "1 pod"}}, {"text": "Replica 2: the zone rule rules out zone a (2 vs. 0). In zone b both nodes are empty, so it lands on node-b1.", "go": [["new", "sched"], ["sched", "zB"]], "set": {"zB": "new", "b1": "new"}, "sub": {"new": "replica 2", "zB": "1 pod", "b1": "1 pod"}}, {"text": "Replica 3: only zone c is allowed. It lands on node-c1. Zones are 1-1-1.", "go": [["new", "sched"], ["sched", "zC"]], "set": {"zC": "new", "c1": "new"}, "sub": {"new": "replica 3", "zC": "1 pod", "c1": "1 pod"}}, {"text": "Replica 4: every zone is allowed, and zone a wins on score. Inside it, the node rule sees node-a1 with 1 pod and node-a2 with 0, so it prefers node-a2.", "go": [["new", "sched"], ["sched", "zA"]], "set": {"a2": "new"}, "sub": {"new": "replica 4", "zA": "2 pods", "a2": "1 pod"}}, {"text": "Meanwhile other workloads fill node-b2. It has no CPU left for a web pod.", "focus": ["b2"], "set": {"b2": "wait"}, "sub": {"b2": "0 pods · no free CPU"}}, {"text": "Replica 5: zones b and c are allowed. Zone b is picked, but only node-b1 has room. That makes node-b1 2 pods while node-b2 has 0: node skew 2. The node rule is soft, so the scheduler accepts it.", "go": [["new", "sched"], ["sched", "zB"]], "set": {"b1": "bad"}, "sub": {"new": "replica 5", "zB": "2 pods", "b1": "2 pods · skew 2 (soft)"}}, {"text": "Replica 6: zones a and b would reach skew 2, so only zone c is allowed. node-c2 is empty, so the node rule prefers it.", "go": [["new", "sched"], ["sched", "zC"]], "set": {"c2": "new"}, "sub": {"new": "replica 6", "zC": "2 pods", "c2": "1 pod"}}, {"text": "Result: zones are an even 2-2-2, nodes are 1-1-2-0-1-1. Losing a zone costs at most 2 replicas; losing node-b1 also costs 2. If the node rule were DoNotSchedule too, zone b would have been ruled out for replica 5 and it would have gone to zone c instead.", "focus": ["zA", "zB", "zC"], "set": {"b1": "wait"}, "sub": {"b1": "2 pods"}}]}</script></figure>
+    </section>
+    <section id="fields">
+      <h2>The fields</h2>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>What it does</th></tr></thead><tbody><tr><td><code>topologyKey</code></td><td>Node label that defines a domain: <code>topology.kubernetes.io/zone</code> for zones, <code>kubernetes.io/hostname</code> for nodes.</td></tr><tr><td><code>maxSkew</code></td><td>Largest allowed difference in matching pods between any two domains. 1 is as even as possible.</td></tr><tr><td><code>whenUnsatisfiable</code></td><td><code>DoNotSchedule</code> (hard: stay Pending) or <code>ScheduleAnyway</code> (soft: prefer, but run anyway).</td></tr><tr><td><code>labelSelector</code></td><td>Which pods are counted. Normally your app's own label.</td></tr><tr><td><code>matchLabelKeys</code></td><td>Extra label keys whose values must match the incoming pod's, e.g. <code>pod-template-hash</code> to count only the current rollout.</td></tr><tr><td><code>minDomains</code></td><td>With DoNotSchedule only: if fewer domains than this have eligible nodes, the empty ones count as 0, forcing new domains to be used.</td></tr><tr><td><code>nodeAffinityPolicy</code></td><td><code>Honor</code> (default): only count domains the pod's nodeSelector/affinity allows. <code>Ignore</code>: count all.</td></tr><tr><td><code>nodeTaintsPolicy</code></td><td><code>Ignore</code> (default): count tainted nodes too. <code>Honor</code>: skip nodes whose taints the pod doesn't tolerate.</td></tr></tbody></table></div>
+      <p>Skew for a domain = matching pods in it after placing this pod − the smallest count among eligible domains. A node is allowed only if that number is ≤ <code>maxSkew</code>. With several constraints, a node must pass all of them.</p>
+    </section>
+    <section id="manifest">
+      <h2>A good default for web services</h2>
+
+      <p>Hard spread across zones, soft spread across nodes inside each zone:</p>
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 6
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          minDomains: 3                          # don&#x27;t settle for 2 zones when 3 exist
+          labelSelector:
+            matchLabels: { app: web }
+          matchLabelKeys: [&quot;pod-template-hash&quot;]
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: web }
+          matchLabelKeys: [&quot;pod-template-hash&quot;]
+      containers:
+        - name: web
+          image: nginx:1.27
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f deployment.yaml
+
+# Count pods per zone
+kubectl get pods -l app=web -o jsonpath=&#x27;{range .items[*]}{.spec.nodeName}{&quot;\n&quot;}{end}&#x27; \
+  | xargs -I{} kubectl get node {} --no-headers -L topology.kubernetes.io/zone \
+  | awk &#x27;{print $NF}&#x27; | sort | uniq -c
+#   2 us-east-1a
+#   2 us-east-1b
+#   2 us-east-1c</code></pre></div>
+    </section>
+    <section id="rollouts">
+      <h2>Rolling updates and matchLabelKeys</h2>
+
+      <p>Without <code>matchLabelKeys</code>, the scheduler counts old and new pods together during a rollout. New pods get placed to balance the <em>mix</em>, and once the old ones are gone the new version can end up 3-2-1. Adding <code>pod-template-hash</code> (a label the Deployment puts on every pod of one ReplicaSet) makes each version balance on its own.</p>
+      <p class="callout">The same problem hits scale-down: the ReplicaSet doesn't pick which pods to remove by zone. After scaling 9 → 6 you may get 3-2-1. Scaling up again, the descheduler, or a rollout restart fixes it.</p>
+    </section>
+    <section id="min">
+      <h2>minDomains, explained</h2>
+
+      <p>Say your node group only has nodes in zones a and b right now, but you want all three zones used. With 2 eligible zones, the scheduler happily places 3-3. With <code>minDomains: 3</code> it treats the missing third zone as having 0 pods, so the skew limit stops zones a and b at 1 each. Later pods stay Pending, which is the signal for Karpenter or Cluster Autoscaler to bring up a node in zone c.</p>
+    </section>
+    <section id="eks">
+      <h2>On EKS</h2>
+<div class="table-wrap"><table><thead><tr><th>Topic</th><th>What to know</th></tr></thead><tbody><tr><td>Cluster Autoscaler</td><td>A node group spanning several zones scales without knowing which zone the pending pod needs. For hard zone spread, use one managed node group per zone and <code>--balance-similar-node-groups</code>.</td></tr><tr><td>Karpenter</td><td>Reads topology spread constraints directly and launches nodes in the zone that's needed.</td></tr><tr><td>EBS volumes</td><td>An EBS volume lives in one zone, and a pod using it must run there. Use a StorageClass with <code>volumeBindingMode: WaitForFirstConsumer</code> so the volume is created where the scheduler puts the pod.</td></tr><tr><td>Cross-zone cost</td><td>Spreading across zones means traffic between zones, which AWS bills. <code>trafficDistribution: PreferClose</code> on a Service keeps traffic in the caller's zone when possible.</td></tr><tr><td>Defaults</td><td>If a pod has no constraints, kube-scheduler still applies soft defaults (maxSkew 3 per node, 5 per zone, ScheduleAnyway). They're too loose to rely on for availability.</td></tr></tbody></table></div>
+    </section>
+    <section id="vs">
+      <h2>Spread or anti-affinity?</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Topology spread</th><th>Pod anti-affinity</th></tr></thead><tbody><tr><td>Rule</td><td>Keep counts within maxSkew</td><td>Never (or preferably not) together</td></tr><tr><td>More replicas than domains</td><td>Fine: 9 replicas over 3 zones is 3-3-3</td><td>Required anti-affinity leaves the extras Pending</td></tr><tr><td>Soft and hard</td><td>Per constraint</td><td>Per term</td></tr><tr><td>Use for</td><td>Spreading replicas of one app</td><td>Keeping two specific workloads apart</td></tr></tbody></table></div><div class="code"><div class="file">shell</div><pre><code># Pending because of the spread rule?
+kubectl describe pod &lt;pod&gt;
+# Events: 0/6 nodes are available: 2 node(s) didn&#x27;t match pod topology spread constraints,
+#   4 node(s) had untolerated taint ...</code></pre></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

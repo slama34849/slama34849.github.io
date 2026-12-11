@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autoscaling on EKS: HPA, VPA and Cluster Autoscaler | Surya</title>
+  <meta name="description" content="Scale pods out with HPA, right-size them with VPA, and add nodes with Cluster Autoscaler.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / autoscaling</div>
+      <h1>Autoscaling on EKS: HPA, VPA and Cluster Autoscaler</h1>
+      <p>Three autoscalers, three jobs: HPA changes how many pods you run, VPA changes how big each pod is, and Cluster Autoscaler changes how many nodes there are to run them on.</p>
+      <nav class="toc"><a href="#which">Which one does what</a><a href="#metrics">1. Install Metrics Server</a><a href="#hpa-flow">2. HPA and Cluster Autoscaler together</a><a href="#hpa">3. HPA manifest</a><a href="#ca">4. Install Cluster Autoscaler</a><a href="#vpa-flow">5. How VPA right-sizes a pod</a><a href="#vpa">6. Install VPA and try it</a></nav>
+    </header>
+    <section id="which">
+      <h2>Which one does what</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Changes</th><th>Based on</th><th>Needs</th></tr></thead><tbody><tr><td><strong>HPA</strong></td><td>Number of pod replicas</td><td>CPU, memory or custom metrics vs. a target</td><td>Metrics Server, resource requests</td></tr><tr><td><strong>VPA</strong></td><td>CPU and memory requests per pod</td><td>Usage history</td><td>Metrics Server, the VPA components</td></tr><tr><td><strong>Cluster Autoscaler</strong></td><td>Number of nodes</td><td>Pods stuck in Pending; underused nodes</td><td>Auto Scaling group tags, IAM permissions</td></tr></tbody></table></div>
+      <p class="callout">Don't let HPA and VPA both act on CPU or memory for the same Deployment: they fight. Use VPA in <code>Off</code> mode for recommendations, or give HPA a custom metric.</p>
+    </section>
+    <section id="metrics">
+      <h2>1. Install Metrics Server</h2>
+
+      <p>Metrics Server isn't on EKS by default. HPA and VPA both read from it. It's an EKS community add-on.</p>
+<div class="code"><div class="file">shell</div><pre><code>eksctl create addon --cluster surya-eks --region us-east-1 --name metrics-server
+# or: aws eks create-addon --cluster-name surya-eks --addon-name metrics-server
+
+kubectl get deployment metrics-server -n kube-system
+kubectl top nodes
+kubectl top pods -A</code></pre></div>
+    </section>
+    <section id="hpa-flow">
+      <h2>2. HPA and Cluster Autoscaler together</h2>
+
+      <p>HPA asks for more pods. When the nodes are full, the extra pods sit in Pending, and that's what Cluster Autoscaler waits for.</p>
+<figure class="flow" data-label="HPA scales pods, Cluster Autoscaler adds a node"><script type="application/json">{"w": 960, "h": 460, "nodes": [{"id": "load", "x": 80, "y": 220, "label": "Traffic", "sub": "load generator", "w": 120}, {"id": "pod1", "x": 300, "y": 100, "label": "pod-1", "sub": "cpu 20%"}, {"id": "pod2", "x": 300, "y": 180, "label": "pod-2", "sub": "cpu 20%"}, {"id": "pod3", "x": 300, "y": 260, "label": "pod-3", "state": "hide"}, {"id": "pod4", "x": 300, "y": 340, "label": "pod-4", "state": "hide"}, {"id": "ms", "x": 520, "y": 100, "label": "Metrics Server", "sub": "every 15s"}, {"id": "hpa", "x": 740, "y": 100, "label": "HPA", "sub": "target 50% CPU"}, {"id": "deploy", "x": 740, "y": 260, "label": "Deployment", "sub": "replicas: 2"}, {"id": "ca", "x": 520, "y": 400, "label": "Cluster Autoscaler", "w": 150}, {"id": "asg", "x": 720, "y": 400, "label": "Node group ASG", "sub": "desired 2", "w": 150}, {"id": "node3", "x": 890, "y": 400, "label": "node-3", "sub": "EC2", "w": 110, "state": "hide"}], "steps": [{"text": "Two pods handle normal traffic at about 20% of their CPU request.", "go": [["load", "pod1"], ["load", "pod2"]]}, {"text": "Traffic spikes. Both pods now use 90% of their CPU request.", "go": [["load", "pod1"], ["load", "pod2"]], "set": {"pod1": "bad", "pod2": "bad"}, "sub": {"pod1": "cpu 90%", "pod2": "cpu 90%"}}, {"text": "The kubelet on each node reports usage, and Metrics Server collects it.", "go": [["pod1", "ms"], ["pod2", "ms"]]}, {"text": "Every 15 seconds HPA reads the average and works out the replicas: ceil(2 × 90 / 50) = 4.", "go": [["ms", "hpa"]], "sub": {"hpa": "desired 4"}}, {"text": "HPA sets replicas: 4 on the Deployment's scale subresource.", "go": [["hpa", "deploy"]], "sub": {"deploy": "replicas: 4"}}, {"text": "Two new pods are created. pod-3 fits on node-2. pod-4 doesn't fit anywhere, so it stays Pending.", "go": [["deploy", "pod3"], ["deploy", "pod4"]], "set": {"pod3": "new", "pod4": "wait"}, "sub": {"pod3": "running on node-2", "pod4": "Pending"}}, {"text": "Cluster Autoscaler sees the unschedulable pod, checks that a new node would fit it, and raises the Auto Scaling group's desired count.", "go": [["pod4", "ca"], ["ca", "asg"]], "sub": {"asg": "desired 3"}}, {"text": "The Auto Scaling group launches an EC2 instance. It joins the cluster in about a minute or two.", "go": [["asg", "node3"]], "set": {"node3": "new"}, "sub": {"node3": "Ready"}}, {"text": "The scheduler puts pod-4 on node-3. Load is now spread over four pods at about 45% each.", "go": [["load", "pod1"], ["load", "pod2"], ["load", "pod3"], ["load", "pod4"]], "set": {"pod1": "", "pod2": "", "pod4": "new"}, "sub": {"pod1": "cpu 45%", "pod2": "cpu 45%", "pod3": "cpu 45%", "pod4": "running on node-3"}}, {"text": "Traffic drops. HPA waits out its 5-minute scale-down window, then goes back to 2. Cluster Autoscaler removes node-3 after it's been underused for about 10 minutes.", "go": [["hpa", "deploy"], ["ca", "asg"]], "set": {"pod3": "hide", "pod4": "hide", "node3": "old"}, "sub": {"deploy": "replicas: 2", "hpa": "desired 2", "asg": "desired 2", "node3": "draining", "pod1": "cpu 20%", "pod2": "cpu 20%"}}]}</script></figure>
+    </section>
+    <section id="hpa">
+      <h2>3. HPA manifest</h2>
+
+      <p>HPA computes utilization as a percentage of the pod's <strong>request</strong>, so the container must set <code>resources.requests</code>. Without it HPA shows <code>&lt;unknown&gt;</code>.</p>
+<div class="code"><div class="file">hpa.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hpa-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: hpa-demo }
+  template:
+    metadata:
+      labels: { app: hpa-demo }
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/hpa-example
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 200m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hpa-demo
+spec:
+  selector: { app: hpa-demo }
+  ports:
+    - port: 80
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: hpa-demo
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: hpa-demo
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100              # at most double every 15s
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 300   # wait 5 min before removing pods</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f hpa.yaml
+
+# Generate load in another terminal
+kubectl run load --image=busybox:1.36 --restart=Never -- \
+  /bin/sh -c &quot;while true; do wget -q -O- http://hpa-demo; done&quot;
+
+kubectl get hpa hpa-demo -w          # TARGETS climbs past 50%, REPLICAS goes up
+kubectl describe hpa hpa-demo        # Events explain each scaling decision
+kubectl delete pod load              # stop the load, watch it scale back down</code></pre></div>
+    </section>
+    <section id="ca">
+      <h2>4. Install Cluster Autoscaler</h2>
+
+      <p>Managed node groups already carry the tags Cluster Autoscaler uses to find them (<code>k8s.io/cluster-autoscaler/enabled</code> and <code>k8s.io/cluster-autoscaler/&lt;cluster&gt;</code>). It needs IAM permissions to change the Auto Scaling groups.</p>
+<div class="code"><div class="file">cluster-autoscaler-policy.json</div><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;autoscaling:DescribeAutoScalingGroups&quot;,
+        &quot;autoscaling:DescribeAutoScalingInstances&quot;,
+        &quot;autoscaling:DescribeLaunchConfigurations&quot;,
+        &quot;autoscaling:DescribeScalingActivities&quot;,
+        &quot;autoscaling:DescribeTags&quot;,
+        &quot;ec2:DescribeImages&quot;,
+        &quot;ec2:DescribeInstanceTypes&quot;,
+        &quot;ec2:DescribeLaunchTemplateVersions&quot;,
+        &quot;ec2:GetInstanceTypesFromInstanceRequirements&quot;,
+        &quot;eks:DescribeNodegroup&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;
+    },
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [
+        &quot;autoscaling:SetDesiredCapacity&quot;,
+        &quot;autoscaling:TerminateInstanceInAutoScalingGroup&quot;
+      ],
+      &quot;Resource&quot;: &quot;*&quot;,
+      &quot;Condition&quot;: {
+        &quot;StringEquals&quot;: { &quot;aws:ResourceTag/k8s.io/cluster-autoscaler/surya-eks&quot;: &quot;owned&quot; }
+      }
+    }
+  ]
+}</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>aws iam create-policy --policy-name ClusterAutoscalerPolicy \
+  --policy-document file://cluster-autoscaler-policy.json
+
+eksctl create podidentityassociation \
+  --cluster surya-eks --region us-east-1 \
+  --namespace kube-system --service-account-name cluster-autoscaler \
+  --role-name ClusterAutoscalerRole \
+  --permission-policy-arns arn:aws:iam::$ACCOUNT_ID:policy/ClusterAutoscalerPolicy
+
+helm repo add autoscaler https://kubernetes.github.io/autoscaler
+helm install cluster-autoscaler autoscaler/cluster-autoscaler -n kube-system \
+  --set autoDiscovery.clusterName=surya-eks \
+  --set awsRegion=us-east-1 \
+  --set rbac.serviceAccount.name=cluster-autoscaler \
+  --set extraArgs.balance-similar-node-groups=true \
+  --set extraArgs.skip-nodes-with-system-pods=false
+
+kubectl -n kube-system logs deploy/cluster-autoscaler-aws-cluster-autoscaler -f</code></pre></div>
+      <p class="callout">Use a Cluster Autoscaler image whose minor version matches your Kubernetes version (1.36.x for a 1.36 cluster); set <code>image.tag</code> if the chart default differs. If the node role already has <code>autoScaler: true</code> from your cluster.yaml, the controller works without the Pod Identity step, but every pod on the node then gets those rights. On new clusters, look at Karpenter or EKS Auto Mode too: they pick instance types per pod instead of resizing fixed node groups.</p>
+    </section>
+    <section id="vpa-flow">
+      <h2>5. How VPA right-sizes a pod</h2>
+
+      <p>VPA is three components: the <strong>recommender</strong> works out good requests, the <strong>updater</strong> evicts pods that are far off, and the <strong>admission controller</strong> writes the new requests into pods as they're created.</p>
+<figure class="flow" data-label="VPA recommender, updater and admission controller"><script type="application/json">{"w": 960, "h": 420, "nodes": [{"id": "pod", "x": 120, "y": 200, "label": "app pod", "sub": "cpu 100m · mem 50Mi", "w": 160}, {"id": "ms", "x": 340, "y": 80, "label": "Metrics Server"}, {"id": "rec", "x": 560, "y": 80, "label": "VPA recommender", "w": 150}, {"id": "vpa", "x": 800, "y": 80, "label": "VPA object", "sub": "no recommendation", "w": 170}, {"id": "upd", "x": 800, "y": 220, "label": "VPA updater", "w": 150}, {"id": "rs", "x": 340, "y": 350, "label": "ReplicaSet", "sub": "replaces the pod"}, {"id": "adm", "x": 580, "y": 350, "label": "Admission controller", "sub": "mutating webhook", "w": 170}, {"id": "newpod", "x": 820, "y": 350, "label": "new pod", "state": "hide", "w": 160}], "steps": [{"text": "The pod starts with small requests: 100m CPU and 50Mi memory. It actually uses much more, so it gets throttled and is at risk of eviction.", "focus": ["pod"], "set": {"pod": "bad"}}, {"text": "Metrics Server collects the pod's real usage. The recommender reads it and keeps a usage history.", "go": [["pod", "ms"], ["ms", "rec"]]}, {"text": "The recommender writes target, lower bound and upper bound into the VPA object's status.", "go": [["rec", "vpa"]], "set": {"vpa": "new"}, "sub": {"vpa": "target 587m · 262Mi"}}, {"text": "With updateMode: Off it stops here. Read the numbers with kubectl describe vpa and copy them into your manifest. A safe way to start.", "focus": ["vpa"]}, {"text": "With updateMode: Recreate, the updater compares running pods with the target. This one is far below it, so the updater evicts it, respecting any PodDisruptionBudget.", "go": [["vpa", "upd"], ["upd", "pod"]], "sub": {"pod": "evicted"}}, {"text": "The ReplicaSet creates a replacement pod. The VPA admission webhook intercepts the create request.", "go": [["rs", "adm"]], "set": {"pod": "old"}}, {"text": "The webhook writes the recommended requests into the new pod, which starts right-sized. Limits scale by the same ratio.", "go": [["vpa", "adm"], ["adm", "newpod"]], "set": {"newpod": "new"}, "sub": {"newpod": "cpu 587m · mem 262Mi"}}]}</script></figure>
+    </section>
+    <section id="vpa">
+      <h2>6. Install VPA and try it</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>git clone https://github.com/kubernetes/autoscaler.git
+cd autoscaler/vertical-pod-autoscaler/
+./hack/vpa-up.sh             # installs recommender, updater, admission controller
+
+kubectl get pods -n kube-system | grep vpa</code></pre></div>
+<div class="code"><div class="file">vpa.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vpa-demo
+spec:
+  replicas: 2                 # the updater won&#x27;t evict a single-replica Deployment by default
+  selector:
+    matchLabels: { app: vpa-demo }
+  template:
+    metadata:
+      labels: { app: vpa-demo }
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/ubuntu-slim:0.14
+          command: [&quot;/bin/sh&quot;, &quot;-c&quot;, &quot;while true; do timeout 0.5s yes &gt;/dev/null; sleep 0.5s; done&quot;]
+          resources:
+            requests: { cpu: 100m, memory: 50Mi }
+---
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: vpa-demo
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vpa-demo
+  updatePolicy:
+    updateMode: &quot;Recreate&quot;     # Off = recommend only, Initial = only at pod creation
+  resourcePolicy:
+    containerPolicies:
+      - containerName: &quot;*&quot;
+        minAllowed: { cpu: 50m, memory: 32Mi }
+        maxAllowed: { cpu: &quot;1&quot;, memory: 512Mi }
+        controlledResources: [&quot;cpu&quot;, &quot;memory&quot;]</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f vpa.yaml
+kubectl describe vpa vpa-demo          # Status &gt; Recommendation &gt; Target
+kubectl get pods -l app=vpa-demo -w    # pods get replaced after a minute or two
+kubectl get pod &lt;new-pod&gt; -o jsonpath=&#x27;{.spec.containers[0].resources}&#x27;</code></pre></div>
+      <p class="callout">Newer VPA releases also offer <code>InPlaceOrRecreate</code>, which resizes a running pod without restarting it when the node has room, using Kubernetes in-place pod resize.</p>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

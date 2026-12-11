@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Provisioning an EKS cluster with eksctl | Surya</title>
+  <meta name="description" content="Install eksctl on a Mac, then create a cluster with a single command or a YAML config file.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / provision-cluster</div>
+      <h1>Provisioning an EKS cluster with eksctl</h1>
+      <p>Install the tools on macOS, create a cluster with flags or with a config file, check it works, and delete it when done.</p>
+      <nav class="toc"><a href="#install">1. Install the tools on macOS</a><a href="#what">What eksctl builds</a><a href="#flags">2. Create a cluster without a YAML file</a><a href="#yaml">3. Create a cluster with a YAML file</a><a href="#verify">4. Check the cluster</a><a href="#delete">5. Delete it</a></nav>
+    </header>
+    <section id="install">
+      <h2>1. Install the tools on macOS</h2>
+
+      <p>You need four tools: <code>eksctl</code> builds the cluster, the <code>aws</code> CLI supplies your credentials, <code>kubectl</code> talks to the cluster, and <code>helm</code> installs controllers later. Homebrew installs all four.</p>
+<div class="code"><div class="file">shell</div><pre><code># Homebrew, if you don&#x27;t have it yet
+/bin/bash -c &quot;$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)&quot;
+
+# eksctl comes from the AWS tap
+brew tap aws/tap
+brew install aws/tap/eksctl
+
+# AWS CLI v2, kubectl and helm
+brew install awscli kubernetes-cli helm
+
+# Check the versions
+eksctl version
+aws --version
+kubectl version --client
+helm version</code></pre></div>
+      <p>Give the AWS CLI your credentials, then check who you are signed in as. eksctl uses the same credentials.</p>
+<div class="code"><div class="file">shell</div><pre><code>aws configure            # access key, secret key, region (us-east-1), output (json)
+aws sts get-caller-identity</code></pre></div>
+      <p class="callout">Upgrade later with <code>brew upgrade eksctl</code>. Newer eksctl releases add support for newer Kubernetes versions.</p>
+    </section>
+    <section id="what">
+      <h2>What eksctl builds</h2>
+
+      <p>eksctl doesn't create the resources itself. It writes CloudFormation stacks: one for the VPC and control plane, one for each node group. That's why you'll see <code>eksctl-&lt;cluster&gt;-cluster</code> and <code>eksctl-&lt;cluster&gt;-nodegroup-…</code> stacks in the CloudFormation console.</p>
+<figure class="flow" data-label="What eksctl create cluster builds"><script type="application/json">{"w": 960, "h": 420, "groups": [{"x": 330, "y": 30, "w": 610, "h": 370, "label": "Your AWS account · us-east-1"}], "nodes": [{"id": "you", "x": 90, "y": 210, "label": "eksctl", "sub": "on your Mac"}, {"id": "kube", "x": 90, "y": 370, "label": "~/.kube/config", "sub": "not written yet", "state": "wait"}, {"id": "cfn", "x": 440, "y": 210, "label": "CloudFormation", "sub": "stacks"}, {"id": "vpc", "x": 660, "y": 80, "label": "VPC", "sub": "public + private subnets", "state": "wait"}, {"id": "cp", "x": 860, "y": 80, "label": "Control plane", "sub": "managed by AWS", "state": "wait"}, {"id": "addons", "x": 660, "y": 200, "label": "Add-ons", "sub": "CNI · CoreDNS · kube-proxy", "w": 180, "state": "wait"}, {"id": "ng", "x": 660, "y": 330, "label": "Managed node group", "sub": "Auto Scaling group", "w": 160, "state": "wait"}, {"id": "nodes", "x": 860, "y": 330, "label": "EC2 nodes", "sub": "2 × t3.medium", "state": "wait"}], "steps": [{"text": "You run eksctl create cluster. It turns your flags or YAML file into CloudFormation templates.", "go": [["you", "cfn"]]}, {"text": "The first stack builds a VPC with public and private subnets across availability zones, with the tags load balancers need.", "go": [["cfn", "vpc"]], "set": {"vpc": "new"}}, {"text": "The same stack creates the EKS control plane: API server and etcd, run by AWS. This is the slow part, about 10 minutes.", "go": [["cfn", "cp"]], "set": {"cp": "new"}, "sub": {"cp": "ACTIVE"}}, {"text": "The default add-ons go on: VPC CNI gives pods VPC IP addresses, CoreDNS gives in-cluster DNS, kube-proxy handles Service routing.", "go": [["cp", "addons"]], "set": {"addons": "new"}}, {"text": "A second stack creates the managed node group: a launch template and an Auto Scaling group.", "go": [["cfn", "ng"]], "set": {"ng": "new"}}, {"text": "The Auto Scaling group starts the EC2 instances. Each one joins the cluster and shows as Ready.", "go": [["ng", "nodes"], ["nodes", "cp"]], "set": {"nodes": "new"}, "sub": {"nodes": "2 nodes Ready"}}, {"text": "eksctl writes the cluster's address and an auth command into ~/.kube/config, so kubectl works right away.", "go": [["you", "kube"]], "set": {"kube": "new"}, "sub": {"kube": "context set"}}]}</script></figure>
+    </section>
+    <section id="flags">
+      <h2>2. Create a cluster without a YAML file</h2>
+
+      <p>Good for a quick lab. Every option goes on the command line.</p>
+<div class="code"><div class="file">shell</div><pre><code>eksctl create cluster \
+  --name surya-eks \
+  --region us-east-1 \
+  --version 1.36 \
+  --nodegroup-name ng-public \
+  --node-type t3.medium \
+  --nodes 2 --nodes-min 2 --nodes-max 4 \
+  --node-volume-size 20 \
+  --managed \
+  --with-oidc \
+  --ssh-access --ssh-public-key lamas-eks \
+  --asg-access --external-dns-access --full-ecr-access --alb-ingress-access</code></pre></div>
+      <p>You can also split it into two steps: the control plane first, then nodes. This is handy when you want to add or replace node groups later.</p>
+<div class="code"><div class="file">shell</div><pre><code># Control plane only
+eksctl create cluster --name surya-eks --region us-east-1 --version 1.36 --without-nodegroup
+
+# Then a node group (in private subnets this time)
+eksctl create nodegroup \
+  --cluster surya-eks --region us-east-1 \
+  --name ng-private --node-type t3.medium \
+  --nodes 2 --nodes-min 2 --nodes-max 4 \
+  --managed --node-private-networking</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>Flag</th><th>What it does</th></tr></thead><tbody><tr><td><code>--with-oidc</code></td><td>Creates the IAM OIDC provider that IRSA needs.</td></tr><tr><td><code>--managed</code></td><td>EKS manages the node group: AMI updates, draining, Auto Scaling group.</td></tr><tr><td><code>--asg-access</code></td><td>Adds Auto Scaling permissions to the node role, for Cluster Autoscaler.</td></tr><tr><td><code>--alb-ingress-access</code></td><td>Adds load balancer permissions to the node role. For production, use Pod Identity for the controller instead.</td></tr><tr><td><code>--node-private-networking</code></td><td>Puts nodes in private subnets, which is what you want in production.</td></tr></tbody></table></div>
+    </section>
+    <section id="yaml">
+      <h2>3. Create a cluster with a YAML file</h2>
+
+      <p>A config file is the better habit: it lives in git, you can review it, and the same file deletes the cluster.</p>
+<div class="code"><div class="file">cluster.yaml</div><pre><code>apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: surya-eks
+  region: us-east-1
+  version: &quot;1.36&quot;
+
+iam:
+  withOIDC: true                 # needed for IRSA
+
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+  - name: eks-pod-identity-agent # needed for Pod Identity
+  - name: metrics-server         # needed for HPA and VPA
+
+managedNodeGroups:
+  - name: surya-eks-ng-public1
+    instanceType: t3.medium
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 4
+    volumeSize: 20
+    privateNetworking: false     # true puts nodes in private subnets
+    labels: { role: general }
+    ssh:
+      allow: true
+      publicKeyName: lamas-eks   # an existing EC2 key pair in us-east-1
+    iam:
+      withAddonPolicies:
+        autoScaler: true
+        externalDNS: true
+        imageBuilder: true
+        awsLoadBalancerController: true</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code># See the full config eksctl will use, without creating anything
+eksctl create cluster -f cluster.yaml --dry-run
+
+# Create it (about 15–20 minutes)
+eksctl create cluster -f cluster.yaml</code></pre></div>
+    </section>
+    <section id="verify">
+      <h2>4. Check the cluster</h2>
+<div class="code"><div class="file">shell</div><pre><code>eksctl get cluster --region us-east-1
+eksctl get nodegroup --cluster surya-eks --region us-east-1
+eksctl get addons --cluster surya-eks --region us-east-1
+
+kubectl get nodes -o wide
+kubectl get pods -n kube-system
+
+# Another machine, or a lost kubeconfig? Write it again:
+aws eks update-kubeconfig --name surya-eks --region us-east-1</code></pre></div>
+    </section>
+    <section id="delete">
+      <h2>5. Delete it</h2>
+
+      <p>A running cluster costs money every hour: the control plane plus the EC2 nodes. Delete load balancers you created through Kubernetes first, or their CloudFormation stack can get stuck on leftover resources.</p>
+<div class="code"><div class="file">shell</div><pre><code>kubectl delete ingress,gateway --all -A     # lets the controller remove ALBs first
+kubectl delete svc --all -A --field-selector spec.type=LoadBalancer
+
+eksctl delete cluster -f cluster.yaml --wait
+# or: eksctl delete cluster --name surya-eks --region us-east-1 --wait</code></pre></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

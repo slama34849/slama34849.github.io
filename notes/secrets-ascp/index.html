@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Secrets Manager secrets in pods with ASCP | Surya</title>
+  <meta name="description" content="Mount AWS Secrets Manager secrets into EKS pods as files with the Secrets Store CSI Driver and the AWS provider.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / secrets-ascp</div>
+      <h1>Secrets Manager secrets in pods with ASCP</h1>
+      <p>The AWS Secrets and Configuration Provider (ASCP) lets a pod read secrets from AWS Secrets Manager or Parameter Store as files, using the pod's own IAM role. The secret never lives in your manifests or in git.</p>
+      <nav class="toc"><a href="#flow">How a secret reaches the pod</a><a href="#install">1. Install the add-ons</a><a href="#secret">2. Create the secret and the IAM role</a><a href="#spc">3. SecretProviderClass</a><a href="#deploy">4. Mount it in a Deployment</a><a href="#rotate">5. Rotate a secret</a><a href="#debug">Troubleshooting</a></nav>
+    </header>
+    <section id="flow">
+      <h2>How a secret reaches the pod</h2>
+<figure class="flow" data-label="ASCP secret mount flow"><script type="application/json">{"w": 960, "h": 490, "groups": [{"x": 30, "y": 150, "w": 700, "h": 320, "label": "Worker node"}], "nodes": [{"id": "spc", "x": 120, "y": 70, "label": "SecretProviderClass", "sub": "what to fetch", "w": 170}, {"id": "k8s", "x": 380, "y": 70, "label": "Kubernetes Secret", "sub": "optional sync", "w": 170, "state": "wait"}, {"id": "kubelet", "x": 130, "y": 230, "label": "kubelet", "sub": "sees CSI volume"}, {"id": "csi", "x": 380, "y": 230, "label": "Secrets Store CSI driver", "sub": "DaemonSet", "w": 190}, {"id": "ascp", "x": 620, "y": 230, "label": "ASCP provider", "sub": "DaemonSet", "w": 150}, {"id": "pod", "x": 380, "y": 410, "label": "app pod", "sub": "ContainerCreating", "w": 170, "state": "wait"}, {"id": "agent", "x": 620, "y": 410, "label": "Pod Identity Agent", "w": 150}, {"id": "sm", "x": 870, "y": 230, "label": "Secrets Manager", "sub": "prod/web/db", "w": 150}, {"id": "auth", "x": 870, "y": 410, "label": "EKS Auth API", "w": 150}], "steps": [{"text": "You apply a SecretProviderClass (which secret, which JSON keys, usePodIdentity) and a Deployment with a CSI volume that points at it.", "focus": ["spc"]}, {"text": "The pod is scheduled. Before its containers start, the kubelet asks the Secrets Store CSI driver to mount the volume.", "go": [["kubelet", "csi"]]}, {"text": "The driver reads the SecretProviderClass and passes it, with the pod's service account token, to the ASCP over a local socket.", "go": [["spc", "csi"], ["csi", "ascp"]]}, {"text": "ASCP trades the token for the pod's IAM role credentials, through the Pod Identity Agent and the EKS Auth API.", "go": [["ascp", "agent"], ["agent", "auth"]]}, {"text": "Temporary credentials for the pod's role come back. The node's role is never used for the secret.", "go": [["auth", "agent"], ["agent", "ascp"]]}, {"text": "ASCP calls GetSecretValue on Secrets Manager with those credentials.", "go": [["ascp", "sm"]]}, {"text": "The value comes back. jmesPath splits the JSON into one file per key (username, password).", "go": [["sm", "ascp"], ["ascp", "csi"]]}, {"text": "The driver writes the files to an in-memory (tmpfs) volume. The container starts and reads /mnt/secrets-store/db-password.", "go": [["csi", "pod"]], "set": {"pod": "new"}, "sub": {"pod": "Running"}}, {"text": "Optional: secretObjects copies the values into a Kubernetes Secret, for env vars. It's created only while a pod mounts the volume.", "go": [["csi", "k8s"]], "set": {"k8s": "new"}, "sub": {"k8s": "web-db (synced)"}}, {"text": "Rotation: with enableSecretRotation on, the driver fetches again every rotationPollInterval and updates the files. Env vars don't change until the pod restarts.", "go": [["csi", "ascp"], ["ascp", "sm"]]}]}</script></figure>
+    </section>
+    <section id="install">
+      <h2>1. Install the add-ons</h2>
+
+      <p>The <code>aws-secrets-store-csi-driver-provider</code> EKS add-on installs both the Secrets Store CSI driver and the ASCP. The add-on itself needs no IAM role: each pod uses its own.</p>
+<div class="code"><div class="file">shell</div><pre><code>export CLUSTER=surya-eks REGION=us-east-1
+export ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+
+eksctl create addon --cluster $CLUSTER --region $REGION --name eks-pod-identity-agent
+eksctl create addon --cluster $CLUSTER --region $REGION --name aws-secrets-store-csi-driver-provider
+
+kubectl get pods -n kube-system | grep -E &#x27;secrets-store|provider-aws&#x27;
+kubectl get csidriver secrets-store.csi.k8s.io</code></pre></div>
+      <p>Sync to Kubernetes Secrets and rotation are off by default. Turn them on with add-on configuration; the <code>secrets-store-csi-driver</code> block passes through to the CSI driver.</p>
+<div class="code"><div class="file">ascp-config.yaml</div><pre><code>secrets-store-csi-driver:
+  syncSecret:
+    enabled: true              # needed for secretObjects
+  enableSecretRotation: true
+  rotationPollInterval: 2m</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>aws eks update-addon --cluster-name $CLUSTER --region $REGION \
+  --addon-name aws-secrets-store-csi-driver-provider \
+  --configuration-values file://ascp-config.yaml
+
+# See every option the add-on accepts:
+aws eks describe-addon-versions --addon-name aws-secrets-store-csi-driver-provider \
+  --query &#x27;addons[0].addonVersions[0].addonVersion&#x27;
+aws eks describe-addon-configuration --addon-name aws-secrets-store-csi-driver-provider \
+  --addon-version &lt;version&gt;</code></pre></div>
+    </section>
+    <section id="secret">
+      <h2>2. Create the secret and the IAM role</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>aws secretsmanager create-secret --region $REGION \
+  --name prod/web/db \
+  --secret-string &#x27;{&quot;username&quot;:&quot;app&quot;,&quot;password&quot;:&quot;change-me&quot;}&#x27;
+
+export SECRET_ARN=$(aws secretsmanager describe-secret --region $REGION \
+  --secret-id prod/web/db --query ARN --output text)</code></pre></div>
+<div class="code"><div class="file">web-secret-policy.json</div><pre><code>{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [
+    {
+      &quot;Effect&quot;: &quot;Allow&quot;,
+      &quot;Action&quot;: [&quot;secretsmanager:GetSecretValue&quot;, &quot;secretsmanager:DescribeSecret&quot;],
+      &quot;Resource&quot;: &quot;arn:aws:secretsmanager:us-east-1:111122223333:secret:prod/web/db-*&quot;
+    }
+  ]
+}</code></pre></div>
+      <p>Secrets Manager adds 6 random characters to the end of the ARN, hence <code>-*</code>. If the secret uses a customer-managed KMS key, also allow <code>kms:Decrypt</code> on that key.</p>
+<div class="code"><div class="file">shell</div><pre><code>aws iam create-policy --policy-name web-db-secret-read \
+  --policy-document file://web-secret-policy.json
+
+eksctl create podidentityassociation \
+  --cluster $CLUSTER --region $REGION \
+  --namespace default --service-account-name web \
+  --role-name web-secrets-role \
+  --permission-policy-arns arn:aws:iam::$ACCOUNT_ID:policy/web-db-secret-read</code></pre></div>
+    </section>
+    <section id="spc">
+      <h2>3. SecretProviderClass</h2>
+
+<div class="code"><div class="file">secret-provider-class.yaml</div><pre><code>apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: web-db
+  namespace: default
+spec:
+  provider: aws
+  parameters:
+    region: us-east-1
+    usePodIdentity: &quot;true&quot;          # leave out to use IRSA
+    objects: |
+      - objectName: &quot;prod/web/db&quot;
+        objectType: &quot;secretsmanager&quot;
+        objectAlias: &quot;db.json&quot;      # the whole JSON as one file
+        jmesPath:                   # plus one file per key
+          - path: username
+            objectAlias: db-username
+          - path: password
+            objectAlias: db-password
+      # Parameter Store works too:
+      # - objectName: &quot;/prod/web/feature-flags&quot;
+      #   objectType: &quot;ssmparameter&quot;
+  # Optional: also copy values into a Kubernetes Secret (needs syncSecret.enabled)
+  secretObjects:
+    - secretName: web-db
+      type: Opaque
+      data:
+        - objectName: db-username
+          key: username
+        - objectName: db-password
+          key: password</code></pre></div>
+    </section>
+    <section id="deploy">
+      <h2>4. Mount it in a Deployment</h2>
+
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web
+  namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      serviceAccountName: web        # matches the Pod Identity association
+      containers:
+        - name: web
+          image: busybox:1.36
+          command: [&quot;sh&quot;, &quot;-c&quot;, &quot;while true; do cat /mnt/secrets-store/db-username; echo; sleep 30; done&quot;]
+          volumeMounts:
+            - name: secrets
+              mountPath: /mnt/secrets-store
+              readOnly: true
+          env:                         # only if you enabled secretObjects
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: web-db
+                  key: password
+      volumes:
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: web-db</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f secret-provider-class.yaml -f deployment.yaml
+kubectl get pods -l app=web
+
+POD=$(kubectl get pod -l app=web -o jsonpath=&#x27;{.items[0].metadata.name}&#x27;)
+kubectl exec $POD -- ls /mnt/secrets-store         # db.json  db-password  db-username
+kubectl exec $POD -- cat /mnt/secrets-store/db-password
+kubectl get secret web-db                          # exists while a pod mounts the volume</code></pre></div>
+    </section>
+    <section id="rotate">
+      <h2>5. Rotate a secret</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>aws secretsmanager put-secret-value --region $REGION \
+  --secret-id prod/web/db \
+  --secret-string &#x27;{&quot;username&quot;:&quot;app&quot;,&quot;password&quot;:&quot;new-password&quot;}&#x27;
+
+# Within rotationPollInterval (2m above) the file changes:
+kubectl exec $POD -- cat /mnt/secrets-store/db-password
+
+# Env vars from the synced Secret only change on restart:
+kubectl rollout restart deployment/web</code></pre></div>
+      <p class="callout">Apps that read the file on each use get new values without a restart. Apps that read it once at startup, or use env vars, need a restart. Tools like Stakater Reloader can do that when the synced Secret changes.</p>
+    </section>
+    <section id="debug">
+      <h2>Troubleshooting</h2>
+
+<div class="code"><div class="file">shell</div><pre><code>kubectl describe pod $POD           # mount errors show under Events (FailedMount)
+kubectl logs -n kube-system -l app=secrets-store-csi-driver-provider-aws --tail=50
+kubectl logs -n kube-system -l app=secrets-store-csi-driver -c secrets-store --tail=50</code></pre></div>
+<div class="table-wrap"><table><thead><tr><th>Error</th><th>Likely cause</th></tr></thead><tbody><tr><td><code>AccessDeniedException</code> on GetSecretValue</td><td>Role policy doesn't cover the secret ARN (missing <code>-*</code>), or a KMS key needs <code>kms:Decrypt</code>.</td></tr><tr><td>Error mentions the node role</td><td>No Pod Identity association for this namespace/service account, or <code>usePodIdentity</code> is missing.</td></tr><tr><td><code>secretproviderclass not found</code></td><td>The SecretProviderClass is in a different namespace from the pod.</td></tr><tr><td>Kubernetes Secret never appears</td><td><code>syncSecret.enabled</code> is off, or no running pod mounts the volume.</td></tr><tr><td>Pod stuck in <code>ContainerCreating</code></td><td>The mount is failing. The pod won't start until it succeeds.</td></tr></tbody></table></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liveness, readiness and startup probes | Surya</title>
+  <meta name="description" content="The three probe types, the four ways to check, how the kubelet acts on each, and how probes tie into ALB health on EKS.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=1">
+  <script>
+    // Apply saved theme before the page draws, to avoid a flash.
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / probes</div>
+      <h1>Liveness, readiness and startup probes</h1>
+      <p>Probes are how the kubelet learns whether your app is alive and ready for traffic. Each probe type does something different when it fails. Mixing them up is a common cause of restart loops and dropped requests.</p>
+      <nav class="toc"><a href="#types">The three probe types</a><a href="#flow">What the kubelet does with each probe</a><a href="#handlers">Four ways to check</a><a href="#timing">Timing settings</a><a href="#manifest">A full example</a><a href="#alb">On EKS: probes and the ALB</a><a href="#mistakes">Common mistakes</a></nav>
+    </header>
+    <section id="types">
+      <h2>The three probe types</h2>
+<div class="table-wrap"><table><thead><tr><th>Probe</th><th>Question it answers</th><th>When it fails</th><th>Runs</th></tr></thead><tbody><tr><td><strong>startupProbe</strong></td><td>Has the app finished booting?</td><td>Container is killed and restarted once <code>failureThreshold</code> is used up</td><td>Only until it passes once; liveness and readiness wait for it</td></tr><tr><td><strong>readinessProbe</strong></td><td>Can it take traffic right now?</td><td>Pod is taken out of Service endpoints (and ALB targets). <strong>No restart.</strong></td><td>The whole life of the container</td></tr><tr><td><strong>livenessProbe</strong></td><td>Is it stuck beyond repair?</td><td>Kubelet kills the container and restarts it per <code>restartPolicy</code></td><td>The whole life of the container</td></tr></tbody></table></div>
+      <p class="callout">A rule of thumb: readiness can check dependencies (database, cache), because failing it only pauses traffic. Liveness should check only the process itself. If liveness checks the database, a database blip restarts every pod at once.</p>
+    </section>
+    <section id="flow">
+      <h2>What the kubelet does with each probe</h2>
+<figure class="flow" data-label="Probe lifecycle of one container"><script type="application/json">{"w": 960, "h": 470, "nodes": [{"id": "kubelet", "x": 110, "y": 250, "label": "kubelet", "sub": "runs the probes", "w": 140}, {"id": "startup", "x": 380, "y": 100, "label": "startupProbe", "sub": "GET /healthz", "w": 160}, {"id": "ready", "x": 380, "y": 250, "label": "readinessProbe", "sub": "GET /ready", "w": 160}, {"id": "live", "x": 380, "y": 400, "label": "livenessProbe", "sub": "GET /healthz", "w": 160}, {"id": "app", "x": 640, "y": 250, "label": "container", "sub": "booting", "w": 150, "state": "wait"}, {"id": "svc", "x": 860, "y": 110, "label": "Service endpoints", "sub": "pod not listed", "w": 170, "state": "wait"}, {"id": "restart", "x": 640, "y": 420, "label": "kill + restart", "sub": "restartCount 0", "w": 150}], "steps": [{"text": "The container starts. Only the startup probe runs; liveness and readiness are held back. It fails while the app boots, which is fine: failureThreshold 30 × periodSeconds 10 gives it 5 minutes.", "go": [["kubelet", "startup"], ["startup", "app"]], "set": {"startup": "wait", "ready": "old", "live": "old"}, "sub": {"startup": "failing 4 / 30"}}, {"text": "The app is up and the startup probe passes. It won't run again for this container.", "go": [["startup", "app"]], "set": {"startup": "new", "ready": "", "live": ""}, "sub": {"startup": "passed"}}, {"text": "Now readiness and liveness run every periodSeconds, independently of each other.", "go": [["kubelet", "ready"], ["ready", "app"], ["kubelet", "live"], ["live", "app"]]}, {"text": "Readiness passes, so the pod is Ready and added to the Service endpoints (and the ALB target group). Traffic starts.", "go": [["ready", "app"], ["app", "svc"]], "set": {"app": "new", "svc": "new"}, "sub": {"app": "Ready", "svc": "pod listed"}}, {"text": "The database gets slow and /ready fails 3 times in a row. The pod becomes NotReady and is removed from endpoints. The container keeps running.", "go": [["kubelet", "ready"], ["ready", "app"]], "set": {"ready": "bad", "app": "wait", "svc": "wait"}, "sub": {"ready": "failing 3 / 3", "app": "Running, not Ready", "svc": "pod removed"}}, {"text": "The database recovers. One successful readiness check puts the pod back in endpoints. No restart happened.", "go": [["ready", "app"], ["app", "svc"]], "set": {"ready": "", "app": "new", "svc": "new"}, "sub": {"ready": "GET /ready", "app": "Ready", "svc": "pod listed"}}, {"text": "Later the app deadlocks: /healthz times out. Liveness fails 3 times in a row.", "go": [["kubelet", "live"], ["live", "app"]], "set": {"live": "bad"}, "sub": {"live": "failing 3 / 3"}}, {"text": "The kubelet kills the container (SIGTERM, then SIGKILL after the grace period) and starts it again. Repeated failures back off: CrashLoopBackOff.", "go": [["live", "restart"], ["restart", "app"]], "set": {"restart": "bad", "app": "wait", "svc": "wait"}, "sub": {"restart": "restartCount 1", "app": "restarting", "svc": "pod removed"}}, {"text": "The new container starts from the beginning: startup probe first, then readiness and liveness.", "go": [["kubelet", "startup"], ["startup", "app"]], "set": {"startup": "wait", "ready": "old", "live": "old", "restart": ""}, "sub": {"startup": "failing 1 / 30", "app": "booting", "live": "GET /healthz"}}]}</script></figure>
+    </section>
+    <section id="handlers">
+      <h2>Four ways to check</h2>
+
+<div class="table-wrap"><table><thead><tr><th>Handler</th><th>Passes when</th><th>Good for</th></tr></thead><tbody><tr><td><code>httpGet</code></td><td>HTTP status 200–399</td><td>Web apps and APIs</td></tr><tr><td><code>tcpSocket</code></td><td>TCP connection opens</td><td>Databases, anything without an HTTP endpoint</td></tr><tr><td><code>exec</code></td><td>Command exits 0</td><td>Custom checks; costs a process per check, so keep it cheap</td></tr><tr><td><code>grpc</code></td><td>gRPC health check returns SERVING</td><td>gRPC services implementing the standard health protocol</td></tr></tbody></table></div>
+<div class="code"><div class="file">probe handlers</div><pre><code># HTTP, with a custom header
+httpGet:
+  path: /ready
+  port: 8080            # or a named port: http
+  httpHeaders:
+    - name: X-Probe
+      value: kubelet
+
+# TCP
+tcpSocket:
+  port: 5432
+
+# Command
+exec:
+  command: [&quot;sh&quot;, &quot;-c&quot;, &quot;pg_isready -U postgres&quot;]
+
+# gRPC
+grpc:
+  port: 9090
+  service: &quot;&quot;           # optional service name for the health check</code></pre></div>
+    </section>
+    <section id="timing">
+      <h2>Timing settings</h2>
+
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>initialDelaySeconds</code></td><td>0</td><td>Wait before the first check. Prefer a startup probe for slow starts.</td></tr><tr><td><code>periodSeconds</code></td><td>10</td><td>How often to check.</td></tr><tr><td><code>timeoutSeconds</code></td><td>1</td><td>How long one check may take. 1s is often too short under load.</td></tr><tr><td><code>failureThreshold</code></td><td>3</td><td>Failures in a row before acting.</td></tr><tr><td><code>successThreshold</code></td><td>1</td><td>Successes in a row to count as passing again. Must be 1 for liveness and startup.</td></tr><tr><td><code>terminationGracePeriodSeconds</code></td><td>pod's value</td><td>On liveness/startup: a shorter grace period for probe-triggered kills.</td></tr></tbody></table></div>
+      <p>Time to act is about <code>periodSeconds × failureThreshold</code>. With defaults, a dead app keeps getting traffic for up to 30 seconds before readiness removes it.</p>
+    </section>
+    <section id="manifest">
+      <h2>A full example</h2>
+
+<div class="code"><div class="file">deployment.yaml</div><pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/example/web:1.4.0
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:                # up to 30 × 10s = 5 min to boot
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:              # may check dependencies
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:               # process only, no dependencies
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }</code></pre></div>
+<div class="code"><div class="file">shell</div><pre><code>kubectl apply -f deployment.yaml
+kubectl get pods -l app=web -w                  # READY 0/1 until readiness passes
+kubectl describe pod &lt;pod&gt;                      # Events: &quot;Readiness probe failed: ...&quot; / &quot;Liveness probe failed&quot;
+kubectl get endpointslices -l kubernetes.io/service-name=web
+kubectl get pod &lt;pod&gt; -o jsonpath=&#x27;{.status.containerStatuses[0].restartCount}&#x27;</code></pre></div>
+    </section>
+    <section id="alb">
+      <h2>On EKS: probes and the ALB</h2>
+
+      <p>With <code>target-type: ip</code>, the ALB runs its own health checks against pod IPs. During a rolling update, a new pod can be Ready in Kubernetes before the ALB marks it healthy, so the Deployment may remove old pods too early. A <strong>pod readiness gate</strong> fixes this: the pod only counts as Ready once its ALB target is healthy.</p>
+<div class="code"><div class="file">shell</div><pre><code># Turn on readiness gate injection for a namespace
+kubectl label namespace default elbv2.k8s.aws/pod-readiness-gate-inject=enabled
+
+# Restart pods so the webhook adds the gate, then check it
+kubectl rollout restart deployment/web
+kubectl get pod &lt;pod&gt; -o yaml | grep -A3 readinessGates
+# conditionType: target-health.elbv2.k8s.aws/k8s-default-web-...</code></pre></div>
+      <p class="callout">Point the ALB health check (<code>alb.ingress.kubernetes.io/healthcheck-path</code>, or <code>healthCheckConfig</code> in a TargetGroupConfiguration) at the same endpoint as your readiness probe, so Kubernetes and the ALB agree on what healthy means.</p>
+    </section>
+    <section id="mistakes">
+      <h2>Common mistakes</h2>
+<div class="table-wrap"><table><thead><tr><th>Mistake</th><th>What happens</th></tr></thead><tbody><tr><td>Liveness checks the database</td><td>One database blip restarts every pod at once, making the outage worse.</td></tr><tr><td>No readiness probe</td><td>Pods get traffic the moment the process starts, before caches and connections are ready.</td></tr><tr><td>Long <code>initialDelaySeconds</code> on liveness instead of a startup probe</td><td>Slow to detect real deadlocks; too short and slow boots end in CrashLoopBackOff.</td></tr><tr><td><code>timeoutSeconds: 1</code> on a busy app</td><td>Probes time out under load, pods flap between Ready and NotReady.</td></tr><tr><td>Same heavy endpoint for every probe</td><td>Probe traffic itself adds load. Keep health endpoints cheap.</td></tr></tbody></table></div>
+    </section>
+    <section>
+      <p><a href="../">← all notes</a></p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+</body>
+</html>

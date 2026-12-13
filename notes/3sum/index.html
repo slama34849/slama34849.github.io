@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3Sum, step by step | Surya</title>
+  <meta name="description" content="An interactive, step-by-step walkthrough of the 3Sum algorithm: sort, fix one value, then close in with two pointers.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=2">
+  <script>
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / 3sum</div>
+      <h1>3Sum, step by step</h1>
+      <p>Sort first. Then fix one value with <code>i</code> and close in on the rest with <code>left</code> and <code>right</code>: a sum that's too small moves <code>left</code> forward, too big moves <code>right</code> back, and exactly zero saves the triplet — skipping duplicates as it goes.</p>
+    </header>
+
+    <section id="demo">
+      <h2>The walkthrough</h2>
+      <p>Input <code>[-1, 0, 1, 2, -1, -4]</code>, sorted to <code>[-4, -1, -1, 0, 1, 2]</code>. Step through it, or hit Play.</p>
+
+      <div class="algo" id="three-sum-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="code">
+      <h2>The code</h2>
+      <div class="code">
+        <div class="file">triplet_sum.py</div>
+        <pre><code>def three_sum(nums):
+    nums.sort()
+    res = []
+    for i in range(len(nums)):
+        if i > 0 and nums[i] == nums[i - 1]:
+            continue  # skip a duplicate "i"
+        left, right = i + 1, len(nums) - 1
+        while left < right:
+            s = nums[i] + nums[left] + nums[right]
+            if s < 0:
+                left += 1
+            elif s > 0:
+                right -= 1
+            else:
+                res.append([nums[i], nums[left], nums[right]])
+                left += 1
+                right -= 1
+                while left < right and nums[left] == nums[left - 1]:
+                    left += 1
+                while left < right and nums[right] == nums[right + 1]:
+                    right -= 1
+    return res
+
+nums = [-1, 0, 1, 2, -1, -4]
+print(three_sum(nums))  # [[-1, -1, 2], [-1, 0, 1]]</code></pre>
+      </div>
+      <p class="callout">Sorting makes the pointer moves provable: with the array sorted, a sum that's too small can only be fixed by raising <code>left</code>, and too big only by lowering <code>right</code>. Skipping a repeated value for <code>i</code>, <code>left</code> or <code>right</code> is what keeps duplicate triplets out of the result.</p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+  <script src="../../assets/js/algo-steps.js?v=1"></script>
+  <script>
+    const V = [-4, -1, -1, 0, 1, 2];
+    const tripBox = (t) =>
+      `<div class="triplets"><span class="label">triplets found</span>${
+        t.length ? t.map((x) => `<span class="chip">[${x.join(", ")}]</span>`).join("") : "<em>none yet</em>"
+      }</div>`;
+    const sumLine = (s) => (s === null ? "" : `<div class="sum">sum = ${s}</div>`);
+
+    initAlgoSteps(document.getElementById("three-sum-demo"), [
+      { values: V, pointers: {}, highlight: [],
+        extra: tripBox([]),
+        message: "Sorted: [-4, -1, -1, 0, 1, 2]. For each i, scan the rest with left and right." },
+      { values: V, pointers: { i: 0, left: 1, right: 5 }, highlight: [0, 1, 5],
+        extra: sumLine(-3) + tripBox([]),
+        message: "i=0 (-4): sum = -4 + -1 + 2 = -3, too small → move left forward." },
+      { values: V, pointers: { i: 0, left: 2, right: 5 }, highlight: [0, 2, 5],
+        extra: sumLine(-3) + tripBox([]),
+        message: "i=0 (-4): sum = -4 + -1 + 2 = -3, too small → move left forward." },
+      { values: V, pointers: { i: 0, left: 3, right: 5 }, highlight: [0, 3, 5],
+        extra: sumLine(-2) + tripBox([]),
+        message: "i=0 (-4): sum = -4 + 0 + 2 = -2, too small → move left forward." },
+      { values: V, pointers: { i: 0, left: 4, right: 5 }, highlight: [0, 4, 5],
+        extra: sumLine(-1) + tripBox([]),
+        message: "i=0 (-4): sum = -4 + 1 + 2 = -1, too small → move left forward." },
+      { values: V, pointers: { i: 0, left: 5, right: 5 }, highlight: [0],
+        extra: tripBox([]),
+        message: "left meets right — no triplet starts with -4. Move on to the next i." },
+      { values: V, pointers: { i: 1, left: 2, right: 5 }, highlight: [1, 2, 5],
+        extra: sumLine(0) + tripBox([]),
+        message: "i=1 (-1): sum = -1 + -1 + 2 = 0 → found [-1, -1, 2]! Save it, move both pointers in." },
+      { values: V, pointers: { i: 1, left: 3, right: 4 }, highlight: [1, 3, 4],
+        extra: sumLine(0) + tripBox([[-1, -1, 2]]),
+        message: "i=1 (-1): sum = -1 + 0 + 1 = 0 → found [-1, 0, 1]! Save it, move both pointers in." },
+      { values: V, pointers: { i: 1 }, highlight: [1],
+        extra: tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "left meets right — done scanning for i=1." },
+      { values: V, pointers: { i: 2 }, highlight: [2],
+        extra: tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "i=2 (-1) repeats nums[i-1] → skip it, or it would just redo i=1's triplets." },
+      { values: V, pointers: { i: 3, left: 4, right: 5 }, highlight: [3, 4, 5],
+        extra: sumLine(3) + tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "i=3 (0): sum = 0 + 1 + 2 = 3, too big → move right back." },
+      { values: V, pointers: { i: 3 }, highlight: [3],
+        extra: tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "left meets right — no triplet starts with 0." },
+      { values: V, pointers: { i: 4 }, highlight: [4],
+        extra: tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "i=4 (1): only one value left to its right — too few to form a pair. Scanning is done." },
+      { values: V, pointers: {}, highlight: [],
+        extra: tripBox([[-1, -1, 2], [-1, 0, 1]]),
+        message: "Done — triplets found: [-1, -1, 2] and [-1, 0, 1]." },
+    ]);
+  </script>
+</body>
+</html>

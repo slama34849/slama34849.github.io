@@ -107,3 +107,128 @@
 .article .flow-steps li.current { color: var(--text); }
 
 @media print { .flow-bar, .code .copy { display: none; } }
+
+/* ---------- Topic tabs (notes index) ---------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 28px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+.tab {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.tab:hover { color: var(--text); border-color: var(--accent-2); }
+.tab.active {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.tab-panel { animation: fadein 0.35s ease; }
+.tab-panel[hidden] { display: none; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tab-note { color: var(--muted); font-size: 0.92rem; margin: 0 0 18px; }
+.list-item.compact { padding: 14px 18px; }
+.list-item .cat { font-family: var(--mono); font-size: 0.72rem; color: var(--accent-2); }
+
+/* ---------- Step-by-step algorithm animations ---------- */
+.algo { margin: 16px 0 30px; padding: 18px 18px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.algo-boxes-scroll { overflow-x: auto; padding-bottom: 4px; }
+.algo-boxes { display: flex; gap: 10px; min-width: max-content; }
+.algo-box {
+  min-width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+  border: 1px solid var(--muted);
+  border-opacity: 0.5;
+  border-radius: 10px;
+  background: var(--bg);
+  transition: transform 0.25s ease, border-color 0.25s, background 0.25s, box-shadow 0.25s;
+}
+.algo-box.hi {
+  transform: translateY(-9px);
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent-2) 16%, var(--bg));
+  box-shadow: 0 10px 22px var(--shadow);
+}
+.algo-ptrs { display: flex; gap: 10px; min-width: max-content; margin-top: 6px; }
+.algo-ptr {
+  min-width: 54px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+  min-height: 1.3em;
+  white-space: nowrap;
+}
+.algo-msg {
+  margin: 16px 0 4px;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  color: var(--text);
+  min-height: 2.6em;
+  line-height: 1.5;
+}
+.algo-extra { margin: 4px 0 6px; font-family: var(--mono); font-size: 0.84rem; color: var(--muted); }
+.algo-extra:empty { margin: 0; }
+.algo-extra .sum { color: var(--warn); }
+.algo-extra .triplets, .algo-extra .seen, .algo-extra .console {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.algo-extra .triplets .label, .algo-extra .seen .label, .algo-extra .console .label {
+  display: block;
+  color: var(--accent-2);
+  font-size: 0.72rem;
+  margin-bottom: 4px;
+}
+.algo-extra .chip {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(62, 224, 143, 0.12);
+  color: var(--accent);
+  border: 1px solid rgba(62, 224, 143, 0.3);
+}
+.algo-extra .console div { color: var(--muted); }
+.algo-extra .console div.found { color: var(--accent); }
+.algo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.algo-bar button {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.algo-bar button:hover:not(:disabled) { border-color: var(--accent-2); }
+.algo-bar button:disabled { opacity: 0.4; cursor: default; }
+.algo-bar .algo-count { font-family: var(--mono); font-size: 0.75rem; color: var(--accent); margin-left: auto; }
+
+@media print { .algo-bar { display: none; } }

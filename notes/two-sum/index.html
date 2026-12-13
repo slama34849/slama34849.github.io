@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Two Sum, step by step | Surya</title>
+  <meta name="description" content="An interactive, step-by-step walkthrough of the Two Sum algorithm with a hash map.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=2">
+  <script>
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / two sum</div>
+      <h1>Two Sum, step by step</h1>
+      <p>One pass, one hash map. For each value <code>x</code>, compute what it still needs — <code>need = target - x</code> — and check whether that need has already been seen. If it has, the pair is found; if not, remember <code>x</code> for later.</p>
+    </header>
+
+    <section id="demo">
+      <h2>The walkthrough</h2>
+      <p>Array <code>[2, 7, 11, 15]</code>, target <code>9</code>. Step through it, or hit Play.</p>
+
+      <div class="algo" id="two-sum-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="code">
+      <h2>The code</h2>
+      <div class="code">
+        <div class="file">internal_traversal.py</div>
+        <pre><code>def two_sum(nums, target):
+    seen = {}  # value -> index
+    for i, x in enumerate(nums):
+        need = target - x
+        if need in seen:
+            return [seen[need], i]
+        seen[x] = i
+    return []
+
+nums = [2, 7, 11, 15]
+target = 9
+print(two_sum(nums, target))  # [0, 1]</code></pre>
+      </div>
+      <p class="callout">The map turns "is there a value earlier in the array that pairs with this one?" into a single lookup, so the whole thing runs in one pass — O(n) time instead of the O(n²) of checking every pair.</p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+  <script src="../../assets/js/algo-steps.js?v=1"></script>
+  <script>
+    const NUMS = [2, 7, 11, 15];
+    const seenBox = (m, need) =>
+      `<div class="seen"><span class="label">seen (value → index)</span>${
+        Object.keys(m).length
+          ? Object.entries(m).map(([v, i]) => `<span class="chip">${v} → ${i}</span>`).join("")
+          : "<em>empty</em>"
+      }${need !== null ? `<div class="sum">need = ${need}</div>` : ""}</div>`;
+
+    initAlgoSteps(document.getElementById("two-sum-demo"), [
+      { values: NUMS, pointers: {}, highlight: [],
+        extra: seenBox({}, null),
+        message: "target = 9. seen will map a value to the index where we found it." },
+      { values: NUMS, pointers: { i: 0 }, highlight: [0],
+        extra: seenBox({ 2: 0 }, 7),
+        message: "x = nums[0] = 2. need = 9 - 2 = 7. 7 is not in seen → store seen[2] = 0." },
+      { values: NUMS, pointers: { i: 1, found: 0 }, highlight: [0, 1],
+        extra: seenBox({ 2: 0, 7: 1 }, 2),
+        message: "x = nums[1] = 7. need = 9 - 7 = 2. 2 is in seen at index 0 → pair found at indexes 0 and 1!" },
+      { values: NUMS, pointers: {}, highlight: [0, 1],
+        extra: seenBox({ 2: 0, 7: 1 }, null),
+        message: "Done — nums[0] + nums[1] = 2 + 7 = 9. Returning [0, 1]." },
+    ]);
+  </script>
+</body>
+</html>

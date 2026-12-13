@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Go basics: range, continue &amp; break | Surya</title>
+  <meta name="description" content="A step-by-step animation of a Go for-range loop with continue and break, from my test.go practice file.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=2">
+  <script>
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / go basics</div>
+      <h1>Go basics: range, continue &amp; break</h1>
+      <p>From my <code>test.go</code> practice file: a <code>for ... range</code> loop over a slice of names, where <code>continue</code> skips straight to the next name and <code>break</code> stops the loop early — leaving later names never visited at all.</p>
+    </header>
+
+    <section id="demo">
+      <h2>The walkthrough</h2>
+      <p>Slice <code>[]string{"Surya", "Raj", "Lama", "Yonjan", "Tamang"}</code>. Step through it, or hit Play.</p>
+
+      <div class="algo" id="go-loop-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="code">
+      <h2>The code</h2>
+      <div class="code">
+        <div class="file">test.go</div>
+        <pre><code>names := []string{"Surya", "Raj", "Lama", "Yonjan", "Tamang"}
+
+for index, value := range names {
+    if index == 1 {
+        fmt.Println("Continuing at pos", index)
+        continue
+    }
+    if index > 2 {
+        fmt.Println("Breaking at this index", index)
+        break
+    }
+    fmt.Printf("the value at pos %v is %v \n", index, value)
+}</code></pre>
+      </div>
+      <p class="callout"><code>continue</code> jumps straight to the next loop iteration — the code below it never runs for that value, but the loop keeps going. <code>break</code> exits the loop outright, so everything after the index it fires on — here, <code>"Tamang"</code> at index 4 — is never visited.</p>
+    </section>
+
+    <section id="links">
+      <h2>Go reference links</h2>
+      <div class="list">
+        <a class="list-item compact reveal" href="https://pkg.go.dev/std" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+          <div><span class="cat">pkg.go.dev</span><h3>Standard library</h3></div>
+          <span class="arrow">↗</span>
+        </a>
+        <a class="list-item compact reveal" href="https://pkg.go.dev/builtin" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+          <div><span class="cat">pkg.go.dev</span><h3>Built-in types, including int/uint ranges</h3></div>
+          <span class="arrow">↗</span>
+        </a>
+        <a class="list-item compact reveal" href="https://pkg.go.dev/fmt" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+          <div><span class="cat">pkg.go.dev</span><h3>fmt — formatting and printing</h3></div>
+          <span class="arrow">↗</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+  <script src="../../assets/js/algo-steps.js?v=1"></script>
+  <script>
+    const NAMES = ["Surya", "Raj", "Lama", "Yonjan", "Tamang"];
+    const consoleBox = (lines) =>
+      `<div class="console"><span class="label">stdout</span>${
+        lines.length ? lines.map((l) => `<div${l.found ? ' class="found"' : ""}>${l.text}</div>`).join("") : "<em>(nothing printed yet)</em>"
+      }</div>`;
+
+    initAlgoSteps(document.getElementById("go-loop-demo"), [
+      { values: NAMES, pointers: {}, highlight: [],
+        extra: consoleBox([]),
+        message: "Start. index, value := range names walks the slice from index 0." },
+      { values: NAMES, pointers: { index: 0 }, highlight: [0],
+        extra: consoleBox([{ text: "the value at pos 0 is Surya" }]),
+        message: 'index=0 ("Surya"): not 1, not > 2 → fall through and print it.' },
+      { values: NAMES, pointers: { index: 1 }, highlight: [1],
+        extra: consoleBox([{ text: "the value at pos 0 is Surya" }, { text: "Continuing at pos 1" }]),
+        message: 'index=1 ("Raj"): index == 1 → print the continue message, then continue skips the rest of this iteration.' },
+      { values: NAMES, pointers: { index: 2 }, highlight: [2],
+        extra: consoleBox([{ text: "the value at pos 0 is Surya" }, { text: "Continuing at pos 1" }, { text: "the value at pos 2 is Lama" }]),
+        message: 'index=2 ("Lama"): not 1, not > 2 → fall through and print it.' },
+      { values: NAMES, pointers: { index: 3 }, highlight: [3],
+        extra: consoleBox([{ text: "the value at pos 0 is Surya" }, { text: "Continuing at pos 1" }, { text: "the value at pos 2 is Lama" }, { text: "Breaking at this index 3", found: true }]),
+        message: 'index=3 ("Yonjan"): index > 2 → print the break message, then break exits the loop entirely.' },
+      { values: NAMES, pointers: {}, highlight: [4],
+        extra: consoleBox([{ text: "the value at pos 0 is Surya" }, { text: "Continuing at pos 1" }, { text: "the value at pos 2 is Lama" }, { text: "Breaking at this index 3", found: true }]),
+        message: 'Loop ended by break — index 4 ("Tamang") is never reached.' },
+    ]);
+  </script>
+</body>
+</html>

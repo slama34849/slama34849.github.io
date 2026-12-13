@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Notes | Surya</title>
-  <meta name="description" content="Learning notes on Kubernetes, EKS, Linux, and SRE.">
+  <meta name="description" content="Learning notes on Kubernetes, EKS, Python DSA, Go, and useful links.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../assets/css/style.css?v=8">
   <link rel="stylesheet" href="../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../assets/css/notes.css?v=2">
   <script>
     // Apply saved theme before the page draws, to avoid a flash.
     try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
@@ -36,120 +37,253 @@
     <header class="page-head reveal">
       <div class="breadcrumb"><a href="../">~</a> / notes</div>
       <h1>Notes</h1>
-      <p>Short write-ups on what I'm learning.</p>
+      <p>Short write-ups on what I'm learning, sorted by topic.</p>
     </header>
 
     <section>
-      <div class="list">
-        <!-- Copy a list-item to add a note. Put the full note at notes/<slug>/index.html and link to it. -->
-        <a class="list-item reveal" href="provision-cluster/">
-          <time>eks</time>
-          <div>
-            <h3>Provisioning an EKS cluster with eksctl</h3>
-            <p>Install eksctl on a Mac, then create a cluster with a single command or a YAML config file.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="pod-create-flow/">
-          <time>eks</time>
-          <div>
-            <h3>What happens when you create a pod</h3>
-            <p>From kubectl apply to a Ready pod on EKS: API server, admission, etcd, controllers, scheduler, kubelet, containerd, VPC CNI and endpoints.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="ingress-gateway-api/">
-          <time>eks</time>
-          <div>
-            <h3>Ingress and Gateway API on EKS</h3>
-            <p>Install the AWS Load Balancer Controller, then expose an app through an ALB with Ingress or the Gateway API.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="autoscaling/">
-          <time>eks</time>
-          <div>
-            <h3>Autoscaling on EKS: HPA, VPA and Cluster Autoscaler</h3>
-            <p>Scale pods out with HPA, right-size them with VPA, and add nodes with Cluster Autoscaler.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="rolling-updates/">
-          <time>eks</time>
-          <div>
-            <h3>Rolling updates and rollbacks</h3>
-            <p>How a Deployment replaces pods without downtime, and how to undo a bad release.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="pod-identity-irsa/">
-          <time>eks</time>
-          <div>
-            <h3>EKS Pod Identity and IRSA</h3>
-            <p>Two ways to give a pod its own IAM role, how each one gets credentials, and how to set them up.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="secrets-ascp/">
-          <time>eks</time>
-          <div>
-            <h3>Secrets Manager secrets in pods with ASCP</h3>
-            <p>Mount AWS Secrets Manager secrets into EKS pods as files with the Secrets Store CSI Driver and the AWS provider.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="probes/">
-          <time>eks</time>
-          <div>
-            <h3>Liveness, readiness and startup probes</h3>
-            <p>The three probe types, the four ways to check, how the kubelet acts on each, and how probes tie into ALB health on EKS.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="scheduling/">
-          <time>eks</time>
-          <div>
-            <h3>Scheduling: affinity, taints, tolerations and spread</h3>
-            <p>Control which nodes pods land on with nodeSelector, node and pod affinity, taints and tolerations, topology spread and priority.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="topology-spread/">
-          <time>eks</time>
-          <div>
-            <h3>Topology spread constraints</h3>
-            <p>Spread replicas evenly across zones and nodes with topologySpreadConstraints: maxSkew, whenUnsatisfiable, minDomains, rollouts and EKS specifics.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="lifecycle-pdb/">
-          <time>eks</time>
-          <div>
-            <h3>Pod lifecycle hooks and PodDisruptionBudgets</h3>
-            <p>postStart and preStop hooks, graceful shutdown, and how PodDisruptionBudgets keep node drains and upgrades safe.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
-        <a class="list-item reveal" href="breaking-my-lab/">
-          <time>lab</time>
-          <div>
-            <h3>What breaking my Kubernetes lab taught me</h3>
-            <p>Eight failure drills for an EKS lab: what to break, what should happen, what to watch, and how to recover.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
+      <div class="tabs" role="tablist" aria-label="Notes topics">
+        <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="eks">EKS</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="python">Python DSA</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="go">Go</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="links">Useful links</button>
       </div>
-    </section>
 
-    <section>
-      <div class="list">
-        <a class="list-item reveal" href="useful-links/" style="grid-template-columns: 1fr auto">
-          <div>
-            <h3>Useful links</h3>
-            <p>Pages and tools worth keeping.</p>
-          </div>
-          <span class="arrow">→</span>
-        </a>
+      <!-- EKS -->
+      <div class="tab-panel" data-panel="eks" role="tabpanel">
+        <div class="list">
+          <!-- Copy a list-item to add a note. Put the full note at notes/<slug>/index.html and link to it. -->
+          <a class="list-item reveal" href="provision-cluster/">
+            <time>eks</time>
+            <div>
+              <h3>Provisioning an EKS cluster with eksctl</h3>
+              <p>Install eksctl on a Mac, then create a cluster with a single command or a YAML config file.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="pod-create-flow/">
+            <time>eks</time>
+            <div>
+              <h3>What happens when you create a pod</h3>
+              <p>From kubectl apply to a Ready pod on EKS: API server, admission, etcd, controllers, scheduler, kubelet, containerd, VPC CNI and endpoints.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="ingress-gateway-api/">
+            <time>eks</time>
+            <div>
+              <h3>Ingress and Gateway API on EKS</h3>
+              <p>Install the AWS Load Balancer Controller, then expose an app through an ALB with Ingress or the Gateway API.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="autoscaling/">
+            <time>eks</time>
+            <div>
+              <h3>Autoscaling on EKS: HPA, VPA and Cluster Autoscaler</h3>
+              <p>Scale pods out with HPA, right-size them with VPA, and add nodes with Cluster Autoscaler.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="rolling-updates/">
+            <time>eks</time>
+            <div>
+              <h3>Rolling updates and rollbacks</h3>
+              <p>How a Deployment replaces pods without downtime, and how to undo a bad release.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="pod-identity-irsa/">
+            <time>eks</time>
+            <div>
+              <h3>EKS Pod Identity and IRSA</h3>
+              <p>Two ways to give a pod its own IAM role, how each one gets credentials, and how to set them up.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="secrets-ascp/">
+            <time>eks</time>
+            <div>
+              <h3>Secrets Manager secrets in pods with ASCP</h3>
+              <p>Mount AWS Secrets Manager secrets into EKS pods as files with the Secrets Store CSI Driver and the AWS provider.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="probes/">
+            <time>eks</time>
+            <div>
+              <h3>Liveness, readiness and startup probes</h3>
+              <p>The three probe types, the four ways to check, how the kubelet acts on each, and how probes tie into ALB health on EKS.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="scheduling/">
+            <time>eks</time>
+            <div>
+              <h3>Scheduling: affinity, taints, tolerations and spread</h3>
+              <p>Control which nodes pods land on with nodeSelector, node and pod affinity, taints and tolerations, topology spread and priority.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="topology-spread/">
+            <time>eks</time>
+            <div>
+              <h3>Topology spread constraints</h3>
+              <p>Spread replicas evenly across zones and nodes with topologySpreadConstraints: maxSkew, whenUnsatisfiable, minDomains, rollouts and EKS specifics.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="lifecycle-pdb/">
+            <time>eks</time>
+            <div>
+              <h3>Pod lifecycle hooks and PodDisruptionBudgets</h3>
+              <p>postStart and preStop hooks, graceful shutdown, and how PodDisruptionBudgets keep node drains and upgrades safe.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="breaking-my-lab/">
+            <time>lab</time>
+            <div>
+              <h3>What breaking my Kubernetes lab taught me</h3>
+              <p>Eight failure drills for an EKS lab: what to break, what should happen, what to watch, and how to recover.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Python DSA -->
+      <div class="tab-panel" data-panel="python" role="tabpanel" hidden>
+        <p class="tab-note">Classic interview problems, worked through one step at a time — pointers move, boxes light up, and the Python next to it stays in view.</p>
+        <div class="list">
+          <a class="list-item reveal" href="move-zeros/">
+            <time>dsa</time>
+            <div>
+              <h3>Move Zeros</h3>
+              <p>A two-pointer pass that pushes every zero to the end of an array while keeping the rest in order.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="3sum/">
+            <time>dsa</time>
+            <div>
+              <h3>3Sum</h3>
+              <p>Sort, fix one value, then close in with two pointers — the sum tells you which pointer to move.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item reveal" href="two-sum/">
+            <time>dsa</time>
+            <div>
+              <h3>Two Sum</h3>
+              <p>One pass with a hash map: for each value, check whether what it needs has already been seen.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Go -->
+      <div class="tab-panel" data-panel="go" role="tabpanel" hidden>
+        <p class="tab-note">Working through Go from scratch, one feature at a time — straight from my <code>test.go</code> practice file.</p>
+        <div class="list">
+          <a class="list-item reveal" href="go-basics/">
+            <time>go</time>
+            <div>
+              <h3>Go basics: range, continue &amp; break</h3>
+              <p>An animated for-range loop over a slice of names, where continue skips ahead and break ends it early.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+          <a class="list-item compact reveal" href="https://pkg.go.dev/std" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>Standard library</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://pkg.go.dev/builtin" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>Built-in types and functions</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://pkg.go.dev/fmt" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>fmt — formatting and printing</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Useful links -->
+      <div class="tab-panel" data-panel="links" role="tabpanel" hidden>
+        <p class="tab-note">Pages and tools worth keeping. The full list also lives on <a href="useful-links/">its own page</a>.</p>
+
+        <h3>AI tools</h3>
+        <div class="list">
+          <a class="list-item compact reveal" href="https://huggingface.co/spaces/webgpu-kernels/LoRA-Guide" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">hugging face</span><h3>LoRA Guide</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://huggingface.co/spaces/gradium/phonon" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">hugging face</span><h3>Phonon by Gradium</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://github.com/starmel/OpenSuperWhisper" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">github</span><h3>OpenSuperWhisper</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
+
+        <h3>Cloud native courses</h3>
+        <div class="list">
+          <a class="list-item compact reveal" href="https://training.linuxfoundation.org/training/introduction-to-istio-lfs144/" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">linux foundation</span><h3>Introduction to Istio (LFS144)</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://training.linuxfoundation.org/training/introduction-to-cilium-lfs146/" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">linux foundation</span><h3>Introduction to Cilium (LFS146)</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://training.linuxfoundation.org/training/getting-started-with-opentelemetry-lfs148/" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">linux foundation</span><h3>Getting Started with OpenTelemetry (LFS148)</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
+
+        <h3>Go documentation</h3>
+        <div class="list">
+          <a class="list-item compact reveal" href="https://pkg.go.dev/std" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>Standard library</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://pkg.go.dev/builtin" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>Built-in types and functions</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://pkg.go.dev/fmt" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">pkg.go.dev</span><h3>fmt — formatting and printing</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
+
+        <h3>Leadership and communication</h3>
+        <div class="list">
+          <a class="list-item compact reveal" href="https://www.classcentral.com/course/leadership-harvard-university-exercising-leadersh-20796" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">class central</span><h3>Exercising Leadership (Harvard University)</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://www.classcentral.com/course/coursera-effective-presentations-and-persuasive-writing-334610" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">class central</span><h3>Effective Presentations and Persuasive Writing</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
+
+        <h3>SRE practice</h3>
+        <div class="list">
+          <a class="list-item compact reveal" href="https://github.com/mxssl/sre-interview-prep-guide" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">github</span><h3>SRE Interview Prep Guide</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+          <a class="list-item compact reveal" href="https://killercoda.com/" target="_blank" rel="noopener" style="grid-template-columns: 1fr auto">
+            <div><span class="cat">killercoda</span><h3>Killercoda</h3></div>
+            <span class="arrow">↗</span>
+          </a>
+        </div>
       </div>
     </section>
   </main>
@@ -157,5 +291,28 @@
   <footer>&copy; <span data-year>2026</span> Surya · <a href="../">back home</a></footer>
   <script src="../assets/js/main.js?v=8"></script>
   <script src="../assets/js/scene.js?v=16"></script>
+  <script>
+    // Topic tabs: show one panel at a time, remember the choice per visit.
+    (function () {
+      const tabs = document.querySelectorAll(".tab");
+      const panels = document.querySelectorAll(".tab-panel");
+      function activate(name) {
+        tabs.forEach((t) => {
+          const on = t.dataset.tab === name;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.panel !== name;
+        });
+        try { sessionStorage.setItem("notesTab", name); } catch (e) {}
+      }
+      tabs.forEach((t) => t.addEventListener("click", () => activate(t.dataset.tab)));
+      let start = "eks";
+      try { start = sessionStorage.getItem("notesTab") || start; } catch (e) {}
+      if (![...tabs].some((t) => t.dataset.tab === start)) start = "eks";
+      activate(start);
+    })();
+  </script>
 </body>
 </html>

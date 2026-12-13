@@ -92,6 +92,34 @@ print(three_sum(nums))  # [[-1, -1, 2], [-1, 0, 1]]</code></pre>
       </div>
       <p class="callout">Sorting makes the pointer moves provable: with the array sorted, a sum that's too small can only be fixed by raising <code>left</code>, and too big only by lowering <code>right</code>. Skipping a repeated value for <code>i</code>, <code>left</code> or <code>right</code> is what keeps duplicate triplets out of the result.</p>
     </section>
+
+    <section id="alt">
+      <h2>An alternative: dedupe with a set</h2>
+      <p>Same sort-then-two-pointer idea, but instead of hand-skipping repeated values for <code>i</code>, <code>left</code> and <code>right</code>, it throws every triplet it finds into a <code>set</code> of tuples and lets duplicates collide and disappear on their own.</p>
+      <div class="code">
+        <div class="file">triplet_sum_alt.py</div>
+        <pre><code>def three_sum(nums):
+    nums.sort()
+    res = set()
+    for i in range(len(nums)):
+        l, r = i + 1, len(nums) - 1
+        while l < r:
+            s = nums[i] + nums[l] + nums[r]
+            if s == 0:
+                res.add((nums[i], nums[l], nums[r]))
+                l += 1
+                r -= 1
+            elif s < 0:
+                l += 1
+            else:
+                r -= 1
+    return [list(t) for t in res]
+
+nums = [-1, 0, 1, 2, -1, -4]
+print(three_sum(nums))  # [[-1, 0, 1], [-1, -1, 2]]</code></pre>
+      </div>
+      <p class="callout">Less code, and nothing to get wrong in the duplicate-skipping logic — but it re-finds every duplicate triplet before the set quietly drops it, so it does a bit more work than the version above. It also doesn't skip a repeated <code>i</code> up front, so the same triplet can be rediscovered from more than one starting index. A set has no order, so the triplets can come out in any sequence — same two results, same walkthrough above, just arrived at with less bookkeeping.</p>
+    </section>
   </main>
 
   <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>

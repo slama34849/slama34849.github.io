@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Go basics: variables to loops | Surya</title>
-  <meta name="description" content="Working through Go from scratch, straight from my test.go practice file: variables, data types, strings, arrays, slices, sort, loops and conditionals, with animated slices and loop demos.">
+  <title>Go basics: variables to functions | Surya</title>
+  <meta name="description" content="Working through Go from scratch, straight from my test.go practice file: variables, data types, strings, arrays, slices, sort, loops, conditionals and functions, with animated slices, loop and function demos.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -35,8 +35,8 @@
   <main class="article">
     <header class="page-head reveal">
       <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / go basics</div>
-      <h1>Go basics: variables to loops</h1>
-      <p>Everything below is straight from my <code>test.go</code> practice file — the parts I've worked through so far: variables, data types, strings, arrays, slices, the <code>sort</code> package, loops, and conditionals. The slice and loop sections are animated; the rest is the code plus what I took from it.</p>
+      <h1>Go basics: variables to functions</h1>
+      <p>Everything below is straight from my <code>test.go</code> practice file — the parts I've worked through so far: variables, data types, strings, arrays, slices, the <code>sort</code> package, loops, conditionals, and functions (including passing a function as a value). The slice, loop and higher-order-function sections are animated; the rest is the code plus what I took from it.</p>
       <nav class="toc">
         <a href="#vars">Variables</a>
         <a href="#types">Data types</a>
@@ -47,6 +47,7 @@
         <a href="#sort">The sort package</a>
         <a href="#loops">Loops</a>
         <a href="#booleans">Booleans &amp; conditionals</a>
+        <a href="#functions">Functions</a>
       </nav>
     </header>
 
@@ -285,6 +286,74 @@ for index, value := range names {
       </div>
     </section>
 
+    <section id="functions">
+      <h2>Functions</h2>
+      <p>A plain function: named parameters with their types, and nothing after the closing brace if it returns nothing.</p>
+      <div class="code">
+        <div class="file">test.go</div>
+        <pre><code>func sayGreeting(n string) {
+    fmt.Printf("Good morning, %v!\n", n)
+}
+
+func sayBye(n string) {
+    fmt.Printf("GoodBye %v!\n", n)
+}
+
+sayGreeting("Surya") // Good morning, Surya!
+sayBye("Raj")        // GoodBye Raj!</code></pre>
+      </div>
+
+      <h3>Functions as values</h3>
+      <p>In Go, a function is a value like any other — it can be passed as an argument. <code>cycleNames</code> doesn't know or care whether <code>f</code> greets or says bye; it just calls whatever function it was handed, once per name.</p>
+
+      <div class="algo" id="go-func-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+
+      <div class="code">
+        <div class="file">test.go</div>
+        <pre><code>func cycleNames(n []string, f func(string)) {
+    for _, v := range n {
+        f(v)
+    }
+}
+
+cycleNames([]string{"cloud", "tifa", "barret"}, sayGreeting)
+cycleNames([]string{"cloud", "tifa", "barret"}, sayBye)</code></pre>
+      </div>
+      <p class="callout">The parameter type <code>f func(string)</code> means "any function that takes a string and returns nothing" — <code>sayGreeting</code> and <code>sayBye</code> both fit, so either can be passed in without changing <code>cycleNames</code> at all.</p>
+
+      <h3>Functions that return a value</h3>
+      <p>The return type comes after the parameter list. <code>circleArea</code> takes a <code>float64</code> and returns one.</p>
+      <div class="code">
+        <div class="file">test.go</div>
+        <pre><code>func circleArea(r float64) float64 {
+    return math.Pi * r * r
+}
+
+a1 := circleArea(10.5)
+a2 := circleArea(15)
+
+fmt.Println(a1, a2)
+// 346.36059005827474 706.8583470577034
+
+fmt.Printf("circle 1 is %0.3f and circle 2 is %0.3f", a1, a2)
+// circle 1 is 346.361 and circle 2 is 706.858</code></pre>
+      </div>
+    </section>
+
     <section id="links">
       <h2>Go reference links</h2>
       <div class="list">
@@ -334,6 +403,31 @@ for index, value := range names {
         message: "fruits[1:3] — indices 1 up to (not including) 3 → [orange banana]." },
       { values: ["apple", "orange", "banana", "kiwi"], pointers: {}, highlight: [2, 3],
         message: "fruits[2:] — index 2 to the end, high omitted → [banana kiwi]." },
+    ]);
+
+    // Functions as values: cycleNames calls whatever f it was handed.
+    const consoleBox2 = (lines) =>
+      `<div class="console"><span class="label">stdout</span>${
+        lines.length ? lines.map((l) => `<div>${l}</div>`).join("") : "<em>(nothing printed yet)</em>"
+      }</div>`;
+    const CREW = ["cloud", "tifa", "barret"];
+
+    initAlgoSteps(document.getElementById("go-func-demo"), [
+      { values: CREW, pointers: {}, highlight: [],
+        extra: consoleBox2([]),
+        message: "cycleNames(names, sayGreeting) — f is the function passed in; range calls f(v) for every element." },
+      { values: CREW, pointers: { v: 0 }, highlight: [0],
+        extra: consoleBox2(["Good morning, cloud!"]),
+        message: 'v = "cloud" → f(v) calls sayGreeting("cloud").' },
+      { values: CREW, pointers: { v: 1 }, highlight: [1],
+        extra: consoleBox2(["Good morning, cloud!", "Good morning, tifa!"]),
+        message: 'v = "tifa" → f(v) calls sayGreeting("tifa").' },
+      { values: CREW, pointers: { v: 2 }, highlight: [2],
+        extra: consoleBox2(["Good morning, cloud!", "Good morning, tifa!", "Good morning, barret!"]),
+        message: 'v = "barret" → f(v) calls sayGreeting("barret").' },
+      { values: CREW, pointers: {}, highlight: [],
+        extra: consoleBox2(["Good morning, cloud!", "Good morning, tifa!", "Good morning, barret!"]),
+        message: "Done. Pass sayBye instead of sayGreeting and the exact same loop prints GoodBye messages — cycleNames itself never changes." },
     ]);
 
     // continue / break over a range loop.

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Largest Container, step by step | Surya</title>
+  <meta name="description" content="An interactive, step-by-step walkthrough of the Container With Most Water algorithm with two pointers.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=2">
+  <script>
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / largest container</div>
+      <h1>Largest Container, step by step</h1>
+      <p>Two pointers start at both ends of the height array. The area between them is <code>min(height[l], height[r]) * (r - l)</code>. Each step, move the shorter side inward — the only way to find a taller wall that might beat the current best.</p>
+    </header>
+
+    <section id="demo">
+      <h2>The walkthrough</h2>
+      <p>Heights: <code>[1, 8, 6, 2, 5, 4, 8, 3, 7]</code>. Step through it, or hit Play.</p>
+
+      <div class="algo" id="container-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="code">
+      <h2>The code</h2>
+      <div class="code">
+        <div class="file">largest_container.py</div>
+        <pre><code>def max_area(height):
+    l, r = 0, len(height) - 1
+    best = 0
+    while l < r:
+        area = min(height[l], height[r]) * (r - l)
+        best = max(best, area)
+        if height[l] < height[r]:
+            l += 1
+        else:
+            r -= 1
+    return best
+
+height = [1, 8, 6, 2, 5, 4, 8, 3, 7]
+print(max_area(height))  # 49</code></pre>
+      </div>
+      <p class="callout">Moving the shorter side inward is safe because any container keeping that short side can only get narrower, so its area can only shrink. The taller side might still pair with something better further in.</p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+  <script src="../../assets/js/algo-steps.js?v=1"></script>
+  <script>
+    initAlgoSteps(document.getElementById("container-demo"), [
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: {}, highlight: [],
+        message: "Start. l at left end, r at right end. Track the best area seen so far." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 0, r: 8 }, highlight: [0, 8],
+        message: "l=0, r=8: min(1,7)×8 = 8. best=8. height[l]=1 < height[r]=7 → move l right." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 8 }, highlight: [1, 8],
+        message: "l=1, r=8: min(8,7)×7 = 49. best=49. height[l]=8 ≥ height[r]=7 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 7 }, highlight: [1, 7],
+        message: "l=1, r=7: min(8,3)×6 = 18. best stays 49. height[l]=8 ≥ height[r]=3 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 6 }, highlight: [1, 6],
+        message: "l=1, r=6: min(8,8)×5 = 40. best stays 49. height[l]=8 ≥ height[r]=8 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 5 }, highlight: [1, 5],
+        message: "l=1, r=5: min(8,4)×4 = 16. best stays 49. height[l]=8 ≥ height[r]=4 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 4 }, highlight: [1, 4],
+        message: "l=1, r=4: min(8,5)×3 = 15. best stays 49. height[l]=8 ≥ height[r]=5 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 3 }, highlight: [1, 3],
+        message: "l=1, r=3: min(8,2)×2 = 4. best stays 49. height[l]=8 ≥ height[r]=2 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: { l: 1, r: 2 }, highlight: [1, 2],
+        message: "l=1, r=2: min(8,6)×1 = 6. best stays 49. height[l]=8 ≥ height[r]=6 → move r left." },
+      { values: [1, 8, 6, 2, 5, 4, 8, 3, 7], pointers: {}, highlight: [],
+        message: "l meets r — done. The largest container holds 49 units of water (between indices 1 and 8)." },
+    ]);
+  </script>
+</body>
+</html>

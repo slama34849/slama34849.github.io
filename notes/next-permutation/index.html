@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Next Lexicographical Sequence, step by step | Surya</title>
+  <meta name="description" content="An interactive, step-by-step walkthrough of the Next Permutation algorithm with staged two-pointer traversal.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=8">
+  <link rel="stylesheet" href="../../assets/css/scene.css?v=18">
+  <link rel="stylesheet" href="../../assets/css/notes.css?v=2">
+  <script>
+    try { if (localStorage.getItem("theme") === "light") delete document.documentElement.dataset.theme; } catch (e) {}
+  </script>
+</head>
+<body data-page="notes">
+  <div class="network" aria-hidden="true"></div>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="../../">~/surya<span>_</span></a>
+      <div class="right">
+      <ul class="nav-links">
+        <li><a href="../../projects/" data-page="projects">projects</a></li>
+        <li><a href="../../notes/" data-page="notes">notes</a></li>
+        <li><a href="../../resume/" data-page="resume">resume</a></li>
+        <li><a href="../../#contact" data-page="contact">contact</a></li>
+      </ul>
+      <button class="theme-toggle" type="button" aria-label="Switch to dark theme">🌙</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article">
+    <header class="page-head reveal">
+      <div class="breadcrumb"><a href="../../">~</a> / <a href="../">notes</a> / next lexicographical sequence</div>
+      <h1>Next Lexicographical Sequence, step by step</h1>
+      <p>Three stages: scan from the right to find the first dip (<code>nums[i] < nums[i+1]</code>), swap it with the smallest value to its right that's still larger, then reverse the suffix to make it the smallest possible tail.</p>
+    </header>
+
+    <section id="demo">
+      <h2>The walkthrough</h2>
+      <p>Array: <code>[1, 3, 5, 4, 2]</code>. The next permutation is <code>[1, 4, 2, 3, 5]</code>. Step through it, or hit Play.</p>
+
+      <div class="algo" id="next-perm-demo">
+        <div class="algo-boxes-scroll">
+          <div class="algo-boxes"></div>
+          <div class="algo-ptrs"></div>
+        </div>
+        <p class="algo-msg"></p>
+        <div class="algo-extra"></div>
+        <div class="algo-bar">
+          <button type="button" data-act="back">‹ Back</button>
+          <button type="button" data-act="play">▶ Play</button>
+          <button type="button" data-act="next">Next ›</button>
+          <button type="button" data-act="reset">Reset</button>
+          <span class="algo-count"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="code">
+      <h2>The code</h2>
+      <div class="code">
+        <div class="file">next_permutation.py</div>
+        <pre><code>def next_permutation(nums):
+    i = len(nums) - 2
+    while i >= 0 and nums[i] >= nums[i + 1]:
+        i -= 1
+
+    if i >= 0:
+        j = len(nums) - 1
+        while nums[j] <= nums[i]:
+            j -= 1
+        nums[i], nums[j] = nums[j], nums[i]
+
+    nums[i + 1:] = reversed(nums[i + 1:])
+    return nums
+
+nums = [1, 3, 5, 4, 2]
+print(next_permutation(nums))  # [1, 4, 2, 3, 5]</code></pre>
+      </div>
+      <p class="callout">The suffix after the dip is already in descending order — that's what makes it the last arrangement of those digits. Reversing it gives the smallest arrangement, which is exactly what you want after bumping the dip value up by one notch.</p>
+    </section>
+  </main>
+
+  <footer>&copy; <span data-year>2026</span> Surya · <a href="../../">back home</a></footer>
+  <script src="../../assets/js/main.js?v=8"></script>
+  <script src="../../assets/js/scene.js?v=16"></script>
+  <script src="../../assets/js/flow.js?v=1"></script>
+  <script src="../../assets/js/algo-steps.js?v=1"></script>
+  <script>
+    initAlgoSteps(document.getElementById("next-perm-demo"), [
+      { values: [1, 3, 5, 4, 2], pointers: {}, highlight: [],
+        message: "Start. Three stages: find the dip, swap, then reverse the suffix." },
+      { values: [1, 3, 5, 4, 2], pointers: { i: 3 }, highlight: [3, 4],
+        message: "Stage 1 — scan right to left. i=3: nums[3]=4 ≥ nums[4]=2 → keep scanning." },
+      { values: [1, 3, 5, 4, 2], pointers: { i: 2 }, highlight: [2, 3],
+        message: "i=2: nums[2]=5 ≥ nums[3]=4 → keep scanning." },
+      { values: [1, 3, 5, 4, 2], pointers: { i: 1 }, highlight: [1, 2],
+        message: "i=1: nums[1]=3 < nums[2]=5 → found the dip at index 1." },
+      { values: [1, 3, 5, 4, 2], pointers: { i: 1, j: 4 }, highlight: [1, 4],
+        message: "Stage 2 — find the smallest value right of i that's still > 3. j=4: nums[4]=2 ≤ 3 → move j left." },
+      { values: [1, 3, 5, 4, 2], pointers: { i: 1, j: 3 }, highlight: [1, 3],
+        message: "j=3: nums[3]=4 > 3 → found it. Swap nums[1] and nums[3]." },
+      { values: [1, 4, 5, 3, 2], pointers: { i: 1 }, highlight: [1, 3],
+        message: "After swap: [1, 4, 5, 3, 2]. The suffix [5, 3, 2] is still descending." },
+      { values: [1, 4, 2, 3, 5], pointers: {}, highlight: [2, 3, 4],
+        message: "Stage 3 — reverse the suffix after index 1: [5, 3, 2] → [2, 3, 5]." },
+      { values: [1, 4, 2, 3, 5], pointers: {}, highlight: [],
+        message: "Done — the next lexicographical permutation is [1, 4, 2, 3, 5]." },
+    ]);
+  </script>
+</body>
+</html>

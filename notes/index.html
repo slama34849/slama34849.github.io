@@ -43,6 +43,7 @@
     <section>
       <div class="tabs" role="tablist" aria-label="Notes topics">
         <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="eks">EKS</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="ai">AI / ML</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-tab="python">Python DSA</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-tab="go">Go</button>
         <button class="tab" type="button" role="tab" aria-selected="false" data-tab="links">Useful links</button>
@@ -152,6 +153,20 @@
       </div>
 
       <!-- Python DSA -->
+      <!-- AI / ML -->
+      <div class="tab-panel" data-panel="ai" role="tabpanel" hidden>
+        <div class="list">
+          <a class="list-item reveal" href="prefill-to-decode/">
+            <time>ai</time>
+            <div>
+              <h3>Prefill to decode: how an optical AI chip fits in</h3>
+              <p>Animated walkthrough of LLM inference (tokens, attention, KV cache) and how optical matrix math — systolic arrays, modulators, metasurface pixels — speeds up the prefill stage.</p>
+            </div>
+            <span class="arrow">→</span>
+          </a>
+        </div>
+      </div>
+
       <div class="tab-panel" data-panel="python" role="tabpanel" hidden>
         <p class="tab-note">Classic interview problems, worked through one step at a time — pointers move, boxes light up, and the Python next to it stays in view.</p>
         <div class="list">
